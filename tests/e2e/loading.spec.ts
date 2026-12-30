@@ -1,6 +1,6 @@
 import { test, expect } from './app'
 
-// Phase 4: file loading.
+// Opening, reloading and refreshing files.
 
 const long = `# One\n\n${'text\n\n'.repeat(80)}# Two\n\n${'text\n\n'.repeat(80)}`
 const big = `# Big\n\n${'lorem ipsum\n'.repeat(50_000)}`

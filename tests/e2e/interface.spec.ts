@@ -1,8 +1,8 @@
 import { test, expect } from './app'
 
-// Phase 7: interface. The first four get an early fix in phase 2 or are checked there.
-// Tests for features that do not exist yet describe the plan. Adjust their selectors
-// if the finished design differs.
+// Shortcuts, navigation and appearance.
+// Some tests describe features that do not exist yet: the Home link, tree arrow keys,
+// sidebar resizing and dark mode. Adjust their selectors if the finished design differs.
 
 test.fail('? can be typed in the search box', async ({ app, page }) => {
   await app.search().click()
@@ -34,7 +34,6 @@ test.fail('the favicon exists', async ({ page, app }) => {
   expect(type).toContain('image/')
 })
 
-// Becomes ⌘K in phase 7.
 test.fail('the search shortcut works while the sidebar is hidden', async ({ app, page }) => {
   await expect(app.search()).toBeVisible()
   await page.keyboard.press('ControlOrMeta+b')

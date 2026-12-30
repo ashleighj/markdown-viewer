@@ -30,7 +30,6 @@ describe('workspace store', () => {
     expect(await keys()).toEqual([])
   })
 
-  // Phase 2
   it.fails('saves a rename', async () => {
     const store = useWorkspaceStore()
     const ws = await store.addWorkspace(folder)
@@ -38,7 +37,6 @@ describe('workspace store', () => {
     expect((await get<Workspace>(`workspace:${ws.id}`))?.name).toBe('journal')
   })
 
-  // Phase 2
   it.fails('saves ignore patterns', async () => {
     const store = useWorkspaceStore()
     const ws = await store.addWorkspace(folder)
@@ -48,7 +46,6 @@ describe('workspace store', () => {
 })
 
 describe('recent URLs store', () => {
-  // Phase 2
   it.fails('saves a recent URL', async () => {
     await useRecentUrlsStore().add('https://example.test/a.md')
     expect(await get('recent-urls')).toHaveLength(1)

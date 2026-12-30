@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './app'
 
-// Phase 5: folders and search.
+// Folders, ignore rules and search.
 
 /** Counts how often each folder is listed. */
 const countScans = (page: Page) =>
@@ -82,7 +82,6 @@ test.fail('adding the same folder twice keeps one copy', async ({ app, page }) =
   await expect(app.tree('a.md')).toHaveCount(1)
 })
 
-// Phase 2 adds the first fix; phase 5 completes it.
 test.fail('search works after a reload', async ({ app }) => {
   await app.addFolder({ 'a.md': 'needle\n' })
   await app.reload()

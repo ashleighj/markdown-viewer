@@ -1,6 +1,6 @@
 import { test, expect, PNG } from './app'
 
-// Phase 6: slides.
+// Marp slide decks.
 
 const deck = (content: string) => `---\nmarp: true\n---\n\n${content}\n`
 
@@ -21,7 +21,7 @@ test.fail('bullets are visible', async ({ app, page }) => {
 test.fail('local background images load', async ({ app, page }) => {
   await app.addFolder({ 'deck.md': deck('![bg](p.png)\n\n# Title'), 'p.png': PNG })
   await app.open('deck.md', 'Title')
-  // A locator also finds slides inside a shadow root, which phase 6 adds.
+  // A locator also finds slides inside a shadow root.
   const background = () =>
     page.locator('.marp-slide-wrapper *').evaluateAll((els) =>
       els.map((el) => getComputedStyle(el).backgroundImage).find((image) => image !== 'none')

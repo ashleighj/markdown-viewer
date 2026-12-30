@@ -1,6 +1,6 @@
 import { test, expect, PNG } from './app'
 
-// Phase 3: rendering.
+// Links, images, code and markdown syntax.
 
 test.fail('code containing HTML entities is shown exactly', async ({ app }) => {
   await app.addFolder({ 'a.md': '```html\n&quot;x&quot;\n```\n' })

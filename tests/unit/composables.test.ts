@@ -37,7 +37,6 @@ describe('ignore rules', () => {
     expect(isIgnored('notes/a.md')).toBe(false)
   })
 
-  // Phase 5
   it.fails('covers dot folders inside an ignored folder', () => {
     expect(useIgnore(['node_modules/**']).isIgnored('node_modules/.pnpm/x/README.md')).toBe(true)
   })

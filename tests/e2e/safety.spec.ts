@@ -1,6 +1,6 @@
 import { test, expect } from './app'
 
-// Phase 2: safety and saving.
+// Unsafe content, and settings that must survive a reload.
 
 // Reads a file through the folder handle that the app saved. Harmless: it only sets a
 // variable, which the tests check.
