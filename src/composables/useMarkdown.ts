@@ -133,11 +133,14 @@ function trustedElement(html: string): Element {
   return template.content.firstElementChild!
 }
 
-/** Loads an image ahead of time, so its height is known as soon as it is shown. */
-function decodeImage(url: string): Promise<void> {
-  const image = new Image()
-  image.src = url
-  return image.decode()
+/**
+ * Waits until local images have loaded, so their height is known. Works on images that
+ * are not on the page yet. Gives up after a second, because lazy ones may never load.
+ */
+async function imagesReady(root: ParentNode): Promise<void> {
+  const images = [...root.querySelectorAll<HTMLImageElement>('img[src^="blob:"]')]
+  const timeout = new Promise((done) => setTimeout(done, 1_000))
+  await Promise.race([Promise.allSettled(images.map((img) => img.decode())), timeout])
 }
 
 function message(className: string, text: string): HTMLElement {
@@ -286,8 +289,10 @@ export function useMarkdown(
     const finished = Promise.all([loadImages(fragment, urls, isStale), finishCode(blocks, isStale)])
 
     if (el.hasChildNodes()) {
+      // Joins this document, which lets its images load before they are shown
+      document.adoptNode(fragment)
       await finished
-      await Promise.allSettled(urls.map(decodeImage))
+      await imagesReady(fragment)
       if (isStale()) return release(urls)
     }
 
@@ -299,7 +304,7 @@ export function useMarkdown(
     shownUrls = urls
     version.value++
     await finished
-    await Promise.allSettled(urls.map(decodeImage))
+    await imagesReady(el)
     if (!isStale()) settled.value = true
   }
 
