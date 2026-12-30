@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useSearchStore } from '../stores/searchStore'
-import { useUiStore } from '../stores/uiStore'
+import { SIDEBAR, useUiStore } from '../stores/uiStore'
 import { useFileSystem } from '../composables/useFileSystem'
 import WorkspaceItem from './WorkspaceItem.vue'
 import SearchPanel from './SearchPanel.vue'
@@ -16,10 +16,35 @@ const searchStore = useSearchStore()
 const ui = useUiStore()
 const { pickDirectory } = useFileSystem()
 
-const sidebarStyle = computed(() => ({
-  width: `${ui.sidebarWidth}px`,
-  minWidth: `${ui.sidebarWidth}px`,
-}))
+const sidebarStyle = computed(() => ({ width: `${ui.sidebarWidth}px` }))
+
+const sidebarEl = ref<HTMLElement | null>(null)
+const resizing = ref(false)
+
+function startResize(e: PointerEvent) {
+  if (e.button !== 0) return
+  // Keeps the drag going when the pointer leaves the thin handle.
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  resizing.value = true
+}
+
+function resize(e: PointerEvent) {
+  if (!resizing.value || !sidebarEl.value) return
+  ui.setSidebarWidth(e.clientX - sidebarEl.value.getBoundingClientRect().left)
+}
+
+function resizeWithKeys(e: KeyboardEvent) {
+  const width = {
+    ArrowLeft: ui.sidebarWidth - 20,
+    ArrowRight: ui.sidebarWidth + 20,
+    Home: SIDEBAR.min,
+    End: SIDEBAR.max,
+  }[e.key]
+  if (width === undefined) return
+  e.preventDefault()
+  e.stopPropagation() // slides use the same keys
+  ui.setSidebarWidth(width)
+}
 
 async function addWorkspace() {
   const handle = await pickDirectory()
@@ -35,7 +60,8 @@ async function addWorkspace() {
 <template>
   <aside
     v-if="ui.sidebarVisible"
-    class="flex flex-col border-r border-gray-200 bg-gray-50 overflow-hidden"
+    ref="sidebarEl"
+    class="flex flex-col shrink-0 max-w-[80vw] border-r border-gray-200 bg-gray-50 overflow-hidden"
     :style="sidebarStyle"
   >
     <div class="p-3 border-b border-gray-200 space-y-2">
@@ -88,4 +114,23 @@ async function addWorkspace() {
       </label>
     </div>
   </aside>
+  <div
+    v-if="ui.sidebarVisible"
+    role="separator"
+    aria-label="Resize sidebar"
+    aria-orientation="vertical"
+    :aria-valuenow="ui.sidebarWidth"
+    :aria-valuemin="SIDEBAR.min"
+    :aria-valuemax="SIDEBAR.max"
+    tabindex="0"
+    title="Drag to resize. Double-click to reset."
+    class="w-1.5 -mr-1.5 shrink-0 z-10 cursor-col-resize touch-none select-none hover:bg-blue-300 focus-visible:bg-blue-500 focus-visible:outline-none transition-colors"
+    :class="{ 'bg-blue-400': resizing }"
+    @pointerdown.prevent="startResize"
+    @pointermove="resize"
+    @pointerup="resizing = false"
+    @pointercancel="resizing = false"
+    @dblclick="ui.setSidebarWidth(SIDEBAR.default)"
+    @keydown="resizeWithKeys"
+  />
 </template>

@@ -1,8 +1,8 @@
 import { test, expect } from './app'
 
 // Shortcuts, navigation and appearance.
-// Some tests describe features that do not exist yet: tree arrow keys, sidebar
-// resizing and dark mode. Adjust their selectors if the finished design differs.
+// Some tests describe features that do not exist yet: tree arrow keys and
+// dark mode. Adjust their selectors if the finished design differs.
 
 test('? can be typed in the search box', async ({ app, page }) => {
   await app.search().click()
@@ -49,9 +49,31 @@ test.fail('arrow keys move through the tree', async ({ app, page }) => {
   await expect(app.tree('b.md')).toBeFocused()
 })
 
-test.fail('the sidebar can be resized', async ({ page, app }) => {
+test('the sidebar can be resized', async ({ page, app }) => {
   await expect(app.main()).toContainText('Browse markdown')
-  await expect(page.getByRole('separator', { name: /sidebar/i })).toBeVisible()
+  const handle = page.getByRole('separator', { name: 'Resize sidebar' })
+  const width = async () => Math.round((await page.locator('aside').boundingBox())!.width)
+  const dragTo = async (x: number) => {
+    const box = (await handle.boundingBox())!
+    await page.mouse.move(box.x + 2, 300)
+    await page.mouse.down()
+    await page.mouse.move(x, 320, { steps: 5 })
+    await page.mouse.up()
+  }
+  await dragTo(400)
+  expect(await width()).toBe(400)
+  await page.mouse.move(500, 300) // released, so it must not follow
+  expect(await width()).toBe(400)
+  await dragTo(5)
+  expect(await width()).toBe(180)
+  await dragTo(1_000)
+  expect(await width()).toBe(600)
+  await handle.press('ArrowLeft')
+  expect(await width()).toBe(580)
+  await page.reload()
+  await expect.poll(width).toBe(580)
+  await handle.dblclick()
+  expect(await width()).toBe(260)
 })
 
 test.fail('dark mode follows the system setting', async ({ page, app }) => {
