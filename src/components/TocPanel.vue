@@ -11,9 +11,9 @@ const ui = useUiStore()
 const props = defineProps<{ contentRef: HTMLElement | null }>()
 
 const contentRefComputed = computed(() => props.contentRef)
-const htmlRef = computed(() => viewerStore.renderedHtml)
+const version = computed(() => viewerStore.renderVersion)
 
-const { entries, activeId, scrollTo } = useToc(contentRefComputed, htmlRef)
+const { entries, activeId, scrollTo } = useToc(contentRefComputed, version)
 
 const hasEntries = computed(() => entries.value.length > 0)
 </script>

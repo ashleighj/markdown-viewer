@@ -1,41 +1,10 @@
-import { ref, watch, type Ref } from 'vue'
+import { onUnmounted, ref, watch, type Ref } from 'vue'
 import MarkdownIt from 'markdown-it'
-import { createHighlighter, type Highlighter } from 'shiki'
-import mermaid from 'mermaid'
+import GithubSlugger from 'github-slugger'
+import { isExternal } from './paths'
 import { sanitizeMarkdown } from './sanitize'
 
-mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' })
-
-const md = new MarkdownIt({
-  html: true,
-  linkify: true,
-  typographer: false,
-})
-
-// GFM: tables are built in with markdown-it. Enable strikethrough.
-md.enable('strikethrough')
-// Task lists plugin (inline)
-md.inline.ruler.after('emphasis', 'tasklist', (state, silent) => {
-  const pos = state.pos
-  const max = state.posMax
-  if (pos + 3 > max) return false
-  const slice = state.src.slice(pos, pos + 3)
-  if (slice === '[ ]' || slice === '[x]' || slice === '[X]') {
-    if (silent) return true
-    const checked = slice !== '[ ]'
-    const token = state.push('tasklist_checkbox', 'input', 0)
-    token.attrSet('type', 'checkbox')
-    token.attrSet('disabled', 'true')
-    if (checked) token.attrSet('checked', 'true')
-    state.pos += 3
-    return true
-  }
-  return false
-})
-md.renderer.rules.tasklist_checkbox = (tokens, idx) => {
-  const checked = tokens[idx].attrGet('checked') ? ' checked' : ''
-  return `<input type="checkbox" disabled${checked}>`
-}
+const md = new MarkdownIt({ html: true, linkify: true, typographer: false })
 
 // Column alignment is an inline style by default, which the sanitiser removes.
 for (const rule of ['th_open', 'td_open']) {
@@ -50,143 +19,245 @@ for (const rule of ['th_open', 'td_open']) {
   }
 }
 
-let highlighter: Highlighter | null = null
-let highlighterReady = false
-
-const highlighterPromise = createHighlighter({
-  themes: ['github-light'],
-  langs: [
-    'javascript', 'typescript', 'python', 'bash', 'json', 'html', 'css',
-    'yaml', 'markdown', 'rust', 'go', 'java', 'c', 'cpp', 'sql', 'ruby',
-    'php', 'swift', 'kotlin', 'shell', 'diff', 'toml', 'xml',
-  ],
-}).then(h => {
-  highlighter = h
-  highlighterReady = true
-  return h
+// Task lists: "[ ]" or "[x]" at the start of a list item becomes a checkbox.
+md.core.ruler.before('inline', 'task-lists', ({ tokens }) => {
+  for (let i = 2; i < tokens.length; i++) {
+    if (tokens[i].type !== 'inline' || tokens[i - 1].type !== 'paragraph_open') continue
+    if (tokens[i - 2].type !== 'list_item_open') continue
+    const box = /^\[([ xX])\]\s+/.exec(tokens[i].content)
+    if (!box) continue
+    tokens[i].content = tokens[i].content.slice(box[0].length)
+    tokens[i].meta = { checked: box[1] !== ' ' }
+    tokens[i - 2].attrJoin('class', 'task-list-item')
+  }
+})
+md.core.ruler.after('inline', 'task-list-boxes', (state) => {
+  for (const token of state.tokens) {
+    if (token.type !== 'inline' || token.meta?.checked === undefined) continue
+    const box = new state.Token('html_inline', '', 0)
+    box.content = `<input type="checkbox"${token.meta.checked ? ' checked' : ''}> `
+    token.children!.unshift(box)
+  }
 })
 
+/** What a link in the document should do. */
+export type LinkTarget =
+  | { href: string; broken?: boolean } // a page in this app
+  | { href: string; newTab: true }
+  | { action: () => void; title: string } // nothing to open, so do or explain something
+  | null // leave it alone
+
+export type ImageResult = { url: string } | { problem: string }
+
+export interface MarkdownOptions {
+  resolveLink: (href: string) => LinkTarget
+  resolveImage: (src: string) => Promise<ImageResult>
+}
+
+// Prefix for ids that come from the document, so they cannot clash with the app's own.
+const ID_PREFIX = 'doc-'
+
+export function findSection(root: HTMLElement, section: string): Element | null {
+  const find = (id: string) => root.querySelector(`#${CSS.escape(ID_PREFIX + id)}`)
+  return find(section) ?? find(section.toLowerCase())
+}
+
+function addIds(root: DocumentFragment) {
+  // Ids inside a drawing are used by the drawing itself.
+  for (const el of root.querySelectorAll('[id]:not(svg, svg *)')) el.id = ID_PREFIX + el.id
+  for (const el of root.querySelectorAll('a[name]:not([id])')) {
+    el.id = ID_PREFIX + el.getAttribute('name')
+  }
+  const slugger = new GithubSlugger()
+  for (const heading of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+    const slug = slugger.slug(heading.textContent ?? '')
+    if (!heading.id) heading.id = ID_PREFIX + slug
+  }
+}
+
+let diagramCount = 0
+
+async function drawDiagram(source: string): Promise<{ svg: string } | { problem: string }> {
+  const { default: mermaid } = await import('mermaid')
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'default',
+    securityLevel: 'strict',
+    suppressErrorRendering: true,
+  })
+  const id = `mermaid-${diagramCount++}`
+  try {
+    return { svg: (await mermaid.render(id, source)).svg }
+  } catch (e) {
+    document.getElementById(`d${id}`)?.remove()
+    const reason = e instanceof Error ? e.message.split('\n')[0] : 'unknown error'
+    return { problem: `This diagram could not be drawn: ${reason}` }
+  }
+}
+
+async function highlight(code: string, lang: string): Promise<string | null> {
+  const { bundledLanguages, codeToHtml } = await import('shiki')
+  if (!Object.hasOwn(bundledLanguages, lang)) return null
+  return codeToHtml(code, { lang, theme: 'github-light' })
+}
+
+/** Turns HTML made by Shiki or Mermaid into an element. Not for document content. */
+function trustedElement(html: string): Element {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return template.content.firstElementChild!
+}
+
+function message(className: string, text: string): HTMLElement {
+  const el = document.createElement('span')
+  el.className = className
+  el.textContent = text
+  return el
+}
+
+/**
+ * Renders markdown into `target`. Text appears at once; code colours, images and
+ * diagrams are filled in as they become ready. `version` goes up after each change
+ * of content.
+ */
 export function useMarkdown(
   source: Ref<string>,
-  options?: {
-    resolvePath?: (relativePath: string) => string | null
-    resolveImageUrl?: (relativePath: string) => Promise<string | null>
-  }
+  target: Ref<HTMLElement | null>,
+  options: MarkdownOptions
 ) {
-  const html = ref('')
-  const previousUrls = ref<string[]>([])
+  const version = ref(0)
+  const actions = new WeakMap<Element, () => void>()
+  let latest = 0
+  let blobUrls: string[] = []
 
-  let mermaidId = 0
+  function releaseImages() {
+    for (const url of blobUrls) URL.revokeObjectURL(url)
+    blobUrls = []
+  }
+
+  function setLinks(root: DocumentFragment) {
+    for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      const link = options.resolveLink(a.getAttribute('href')!)
+      if (!link) continue
+      if ('action' in link) {
+        a.removeAttribute('href')
+        a.setAttribute('role', 'button')
+        a.tabIndex = 0
+        a.title = link.title
+        a.classList.add('no-page')
+        actions.set(a, link.action)
+        continue
+      }
+      a.setAttribute('href', link.href)
+      if ('newTab' in link) {
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+      } else if (link.broken) {
+        a.classList.add('broken-link')
+        a.title = 'File not found'
+      }
+    }
+  }
+
+  async function loadImages(root: DocumentFragment, isStale: () => boolean) {
+    // Take the addresses away before the images join the page, so the browser never
+    // asks this app's own server for them.
+    const waiting: (() => Promise<void>)[] = []
+
+    const load = async (src: string): Promise<ImageResult> => {
+      const image = await options.resolveImage(src)
+      if ('url' in image && image.url.startsWith('blob:')) {
+        if (isStale()) URL.revokeObjectURL(image.url)
+        else blobUrls.push(image.url)
+      }
+      return image
+    }
+
+    for (const el of root.querySelectorAll('img[srcset], source[srcset]')) {
+      const candidates = el.getAttribute('srcset')!.split(/,\s+/).map((c) => c.trim().split(/\s+/))
+      if (candidates.every(([src]) => isExternal(src))) continue
+      el.removeAttribute('srcset')
+      waiting.push(async () => {
+        const loaded: string[] = []
+        for (const [src, size = ''] of candidates) {
+          const image = isExternal(src) ? { url: src } : await load(src)
+          if ('url' in image) loaded.push(`${image.url} ${size}`.trim())
+        }
+        if (loaded.length > 0 && !isStale()) el.setAttribute('srcset', loaded.join(', '))
+      })
+    }
+
+    for (const img of root.querySelectorAll('img[src]')) {
+      const src = img.getAttribute('src')!
+      if (isExternal(src)) continue
+      img.removeAttribute('src')
+      waiting.push(async () => {
+        const image = await load(src)
+        if (isStale()) return
+        if ('url' in image) img.setAttribute('src', image.url)
+        else img.replaceWith(message('image-problem', image.problem))
+      })
+    }
+
+    return Promise.all(waiting.map((start) => start()))
+  }
+
+  async function finishCode(blocks: HTMLElement[], isStale: () => boolean) {
+    for (const code of blocks) {
+      const lang = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1].toLowerCase()
+      const pre = code.parentElement
+      if (!lang || pre?.tagName !== 'PRE') continue
+      const text = code.textContent!.replace(/\n$/, '')
+
+      if (lang === 'mermaid') {
+        const drawing = await drawDiagram(text)
+        if (isStale()) return
+        if ('svg' in drawing) {
+          const figure = document.createElement('div')
+          figure.className = 'mermaid-diagram'
+          figure.append(trustedElement(drawing.svg))
+          pre.replaceWith(figure)
+        } else {
+          pre.before(message('diagram-problem', drawing.problem))
+        }
+        continue
+      }
+
+      const html = await highlight(text, lang).catch(() => null) // leave it plain
+      if (isStale()) return
+      if (html) pre.replaceWith(trustedElement(html))
+    }
+  }
 
   async function render() {
-    // Revoke previous blob URLs
-    for (const url of previousUrls.value) {
-      URL.revokeObjectURL(url)
+    const run = ++latest
+    const isStale = () => run !== latest
+    releaseImages()
+
+    const el = target.value
+    if (!el) {
+      version.value++
+      return
     }
-    previousUrls.value = []
 
-    let rendered = sanitizeMarkdown(md.render(source.value))
+    // The fragment belongs to a separate document, so nothing in it loads yet.
+    const fragment = sanitizeMarkdown(md.render(source.value))
+    addIds(fragment)
+    setLinks(fragment)
+    const blocks = [...fragment.querySelectorAll<HTMLElement>('pre > code')]
+    const images = loadImages(fragment, isStale)
+    el.replaceChildren(fragment)
+    version.value++
 
-    // Add IDs to headings for TOC
-    let headingIndex = 0
-    rendered = rendered.replace(/<(h[1-6])([^>]*)>(.*?)<\/h[1-6]>/g, (match, tag, attrs, content) => {
-      const id = `heading-${headingIndex++}`
-      if (attrs.includes('id=')) return match
-      return `<${tag} id="${id}"${attrs}>${content}</${tag}>`
-    })
-
-    rendered = await renderMermaidBlocks(rendered)
-
-    html.value = rendered
-    highlightCodeBlocks()
-    resolveImages()
+    await Promise.all([images, finishCode(blocks, isStale)])
   }
 
-  async function renderMermaidBlocks(input: string): Promise<string> {
-    const mermaidRegex = /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g
-    let match
-    const replacements: [string, string][] = []
+  watch([source, target], render, { immediate: true, flush: 'post' })
 
-    while ((match = mermaidRegex.exec(input)) !== null) {
-      const code = match[1]
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&amp;/g, '&')
-        .replace(/&quot;/g, '"')
-      try {
-        const { svg } = await mermaid.render(`mermaid-${mermaidId++}`, code.trim())
-        replacements.push([match[0], `<div class="mermaid-diagram">${svg}</div>`])
-      } catch {
-        // If mermaid can't parse it, leave as a code block
-      }
-    }
+  onUnmounted(() => {
+    latest++
+    releaseImages()
+  })
 
-    // Use functions as replacements: in a string, $& and similar have special meanings.
-    let result = input
-    for (const [original, replacement] of replacements) {
-      result = result.replace(original, () => replacement)
-    }
-    return result
-  }
-
-  async function highlightCodeBlocks() {
-    if (!highlighterReady) {
-      await highlighterPromise
-    }
-    if (!highlighter) return
-
-    const codeBlockRegex = /<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g
-    let newHtml = html.value
-    let match
-    const replacements: [string, string][] = []
-
-    while ((match = codeBlockRegex.exec(html.value)) !== null) {
-      const lang = match[1]
-      const code = match[2]
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&amp;/g, '&')
-        .replace(/&quot;/g, '"')
-      try {
-        const highlighted = highlighter.codeToHtml(code, { lang, theme: 'github-light' })
-        replacements.push([match[0], highlighted])
-      } catch {
-        // language not loaded, leave as-is
-      }
-    }
-
-    for (const [original, replacement] of replacements) {
-      newHtml = newHtml.replace(original, () => replacement)
-    }
-
-    if (replacements.length > 0) {
-      html.value = newHtml
-    }
-  }
-
-  async function resolveImages() {
-    if (!options?.resolveImageUrl) return
-
-    const imgRegex = /<img\s+[^>]*src="([^"]+)"[^>]*>/g
-    let match
-    const toResolve: { original: string; src: string }[] = []
-
-    while ((match = imgRegex.exec(html.value)) !== null) {
-      const src = match[1]
-      if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('blob:')) continue
-      toResolve.push({ original: match[0], src })
-    }
-
-    for (const { original, src } of toResolve) {
-      const blobUrl = await options.resolveImageUrl(src)
-      if (blobUrl) {
-        previousUrls.value.push(blobUrl)
-        html.value = html.value.replace(original, () => original.replace(src, () => blobUrl))
-      }
-    }
-  }
-
-  watch(source, render, { immediate: true })
-
-  return { html }
+  return { version, actionFor: (el: Element) => actions.get(el) }
 }

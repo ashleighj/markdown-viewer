@@ -59,7 +59,7 @@ onMounted(async () => {
     <div
       v-if="ui.notice"
       role="alert"
-      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg shadow-lg"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 text-sm text-white bg-gray-800 rounded-lg shadow-lg"
     >
       {{ ui.notice }}
       <button class="font-medium hover:underline" @click="ui.notice = null">Dismiss</button>

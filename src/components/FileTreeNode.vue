@@ -5,6 +5,7 @@ import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useViewerStore } from '../stores/viewerStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useUiStore } from '../stores/uiStore'
+import { fileRoute } from '../composables/paths'
 import { ignoreRuleFor, useIgnore } from '../composables/useIgnore'
 import type { FileNode } from '../types'
 
@@ -51,7 +52,7 @@ async function openFile() {
   if (props.node.type !== 'file' || !props.node.handle) return
   viewerStore.activeWorkspaceId = props.workspaceId
   await viewerStore.openFile(props.node.handle, props.node.path)
-  router.push(`/ws/${props.workspaceId}/${encodeURIComponent(props.node.path)}`)
+  router.push(fileRoute(props.workspaceId, props.node.path))
 }
 
 function onContextMenu(e: MouseEvent) {

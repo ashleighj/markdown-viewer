@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { FileNode } from '../types'
+import { isMarkdownPath } from '../composables/paths'
 
 interface WorkspaceTree {
   nodes: FileNode[]
@@ -37,6 +38,13 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     }
   }
 
+  /** Opens a folder in the tree, with every folder above it. */
+  function reveal(workspaceId: string, path: string) {
+    const set = getExpanded(workspaceId)
+    const parts = path.split('/')
+    for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/'))
+  }
+
   async function scanDirectory(workspaceId: string, handle: FileSystemDirectoryHandle) {
     const tree = getTree(workspaceId)
     tree.scanning = true
@@ -61,7 +69,7 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     for await (const entry of dirHandle.values()) {
       const entryPath = basePath ? `${basePath}/${entry.name}` : entry.name
       if (entry.kind === 'file') {
-        if (entry.name.endsWith('.md')) {
+        if (isMarkdownPath(entry.name)) {
           nodes.push({
             name: entry.name,
             path: entryPath,
@@ -152,6 +160,7 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     getTree,
     getExpanded,
     toggleExpanded,
+    reveal,
     scanDirectory,
     countFiles,
     startPolling,

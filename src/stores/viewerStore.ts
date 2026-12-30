@@ -7,7 +7,7 @@ export const useViewerStore = defineStore('viewer', () => {
   const activeFilePath = ref<string | null>(null)
   const sourceUrl = ref<string | null>(null)
   const content = ref<string>('')
-  const renderedHtml = ref<string>('')
+  const renderVersion = ref(0) // goes up when the document on screen changes
   const loading = ref(false)
   const error = ref<string | null>(null)
   const fileSize = ref(0)
@@ -76,7 +76,6 @@ export const useViewerStore = defineStore('viewer', () => {
 
   function clearContent() {
     content.value = ''
-    renderedHtml.value = ''
     activeFilePath.value = null
     sourceUrl.value = null
     error.value = null
@@ -98,7 +97,7 @@ export const useViewerStore = defineStore('viewer', () => {
     activeFilePath,
     sourceUrl,
     content,
-    renderedHtml,
+    renderVersion,
     loading,
     error,
     fileSize,

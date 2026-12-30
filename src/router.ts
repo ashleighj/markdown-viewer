@@ -3,6 +3,7 @@ import WelcomeView from './views/WelcomeView.vue'
 import WorkspaceView from './views/WorkspaceView.vue'
 import FileView from './views/FileView.vue'
 import UrlView from './views/UrlView.vue'
+import NotFoundView from './views/NotFoundView.vue'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -15,6 +16,7 @@ const router = createRouter({
       name: 'file',
       component: FileView,
     },
+    { path: '/:rest(.*)*', name: 'not-found', component: NotFoundView },
   ],
 })
 

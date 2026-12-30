@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSearchStore } from '../stores/searchStore'
 import { useViewerStore } from '../stores/viewerStore'
+import { fileRoute } from '../composables/paths'
 
 const router = useRouter()
 const searchStore = useSearchStore()
@@ -46,7 +47,7 @@ function onKeydown(e: KeyboardEvent) {
 
 function openResult(workspaceId: string, filePath: string) {
   viewerStore.activeWorkspaceId = workspaceId
-  router.push(`/ws/${workspaceId}/${encodeURIComponent(filePath)}`)
+  router.push(fileRoute(workspaceId, filePath))
   clear()
 }
 

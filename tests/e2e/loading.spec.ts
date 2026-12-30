@@ -60,7 +60,7 @@ test.fail('Back from a missing file shows the previous file', async ({ app, page
   await expect(app.body()).toContainText('File A')
 })
 
-test.fail('the contents panel follows scrolling', async ({ app, page }) => {
+test('the contents panel follows scrolling', async ({ app, page }) => {
   await app.addFolder({ 'a.md': long, 'b.md': '# File B\n' })
   await app.open('b.md', 'File B') // the bug starts with the second file opened
   await app.open('a.md', 'One')
@@ -81,7 +81,7 @@ test.fail('large URLs show the warning too', async ({ app }) => {
   await expect(app.main()).toContainText('slow to render')
 })
 
-test.fail('a file name containing % survives a reload', async ({ app }) => {
+test('a file name containing % survives a reload', async ({ app }) => {
   await app.addFolder({ '100%.md': '# Percent\n' })
   await app.open('100%.md', 'Percent')
   await app.reload()

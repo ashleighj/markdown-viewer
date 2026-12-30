@@ -68,7 +68,7 @@ test('folders with brackets in their name can be ignored', async ({ app }) => {
   await expect(app.tree('(auth)')).toHaveCount(0)
 })
 
-test.fail('all markdown extensions are listed', async ({ app }) => {
+test('all markdown extensions are listed', async ({ app }) => {
   await app.addFolder({ 'a.md': '# A\n', 'B.MD': '# B\n', 'c.markdown': '# C\n' })
   await expect(app.tree('a.md')).toBeVisible()
   await expect(app.tree('B.MD')).toBeVisible()

@@ -32,10 +32,3 @@ export interface SearchMatch {
   text: string
   offset: number
 }
-
-export interface SearchIndexEntry {
-  workspaceId: string
-  filePath: string
-  content: string
-  lowerContent: string
-}

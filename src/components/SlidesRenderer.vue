@@ -1,36 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useViewerStore } from '../stores/viewerStore'
-import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useMarp } from '../composables/useMarp'
-import { useFileSystem } from '../composables/useFileSystem'
+import { useDocumentLinks } from '../composables/useDocumentLinks'
 
 const viewerStore = useViewerStore()
-const workspaceStore = useWorkspaceStore()
-const { resolveImageUrl: resolveImage } = useFileSystem()
-
-const workspace = computed(() => {
-  const id = viewerStore.activeWorkspaceId
-  return id ? workspaceStore.workspaces.find(w => w.id === id) : null
-})
+const { resolveImage } = useDocumentLinks()
 
 const { slides, css } = useMarp(
   computed(() => viewerStore.content),
   {
     async resolveImageUrl(src: string) {
-      if (viewerStore.sourceUrl) {
-        try {
-          return new URL(src, viewerStore.sourceUrl).toString()
-        } catch {
-          return null
-        }
-      }
-      if (!workspace.value || !viewerStore.activeFilePath) return null
-      return resolveImage(
-        workspace.value.directoryHandle,
-        viewerStore.activeFilePath,
-        src,
-      )
+      const image = await resolveImage(src)
+      return 'url' in image ? image.url : null
     },
   },
 )

@@ -21,6 +21,8 @@ html, body, #app {
 .markdown-body a { color: #2563eb; text-decoration: none; }
 .markdown-body a:hover { text-decoration: underline; }
 .markdown-body a.broken-link { color: #ef4444; text-decoration: underline dashed; }
+.markdown-body a.no-page { color: #6b7280; text-decoration: underline dotted; cursor: pointer; }
+.markdown-body .image-problem, .markdown-body .diagram-problem { display: inline-block; padding: 0.25rem 0.5rem; margin-bottom: 0.5rem; font-size: 0.875em; color: #6b7280; border: 1px dashed #d1d5db; border-radius: 4px; overflow-wrap: anywhere; }
 .markdown-body ul, .markdown-body ol { margin: 0 0 1rem; padding-left: 2em; }
 .markdown-body ul { list-style: disc; }
 .markdown-body ol { list-style: decimal; }
@@ -47,7 +49,6 @@ html, body, #app {
 .markdown-body .mermaid-diagram svg { max-width: 100%; height: auto; }
 
 /* Shiki code blocks inherit their own colors */
-.markdown-body pre:has(.shiki) { background: none; padding: 0; }
 .markdown-body .shiki { padding: 1rem; border-radius: 8px; overflow-x: auto; }
 
 /* Scrollbar styling for tree */

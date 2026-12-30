@@ -1,7 +1,7 @@
 import { ref, onMounted, onUnmounted, nextTick, watch, type Ref } from 'vue'
 import type { TocEntry } from '../types'
 
-export function useToc(contentRef: Ref<HTMLElement | null>, html: Ref<string>) {
+export function useToc(contentRef: Ref<HTMLElement | null>, version: Ref<number>) {
   const entries = ref<TocEntry[]>([])
   const activeId = ref<string | null>(null)
   let observer: IntersectionObserver | null = null
@@ -56,7 +56,7 @@ export function useToc(contentRef: Ref<HTMLElement | null>, html: Ref<string>) {
     }
   }
 
-  watch(html, () => {
+  watch([version, contentRef], () => {
     nextTick(extractEntries)
   })
 

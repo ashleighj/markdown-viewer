@@ -1,66 +1,41 @@
-export function useFileSystem() {
-  const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']
-  const MAX_IMAGE_SIZE = 10 * 1024 * 1024 // 10MB
+import type { ImageResult } from './useMarkdown'
 
+const IMAGE_EXTENSION = /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)$/i
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024 // 10 MB
+
+export function useFileSystem() {
   function isSupported(): boolean {
     return 'showDirectoryPicker' in window
   }
 
   async function pickDirectory(): Promise<FileSystemDirectoryHandle | null> {
     try {
-      return await (window as any).showDirectoryPicker({ mode: 'read' })
+      return await window.showDirectoryPicker({ mode: 'read' })
     } catch {
       return null // user cancelled
     }
   }
 
-  async function resolveFile(
-    dirHandle: FileSystemDirectoryHandle,
-    relativePath: string
-  ): Promise<FileSystemFileHandle | null> {
-    const parts = relativePath.split('/').filter(Boolean)
-    let current: FileSystemDirectoryHandle = dirHandle
-    try {
-      for (let i = 0; i < parts.length - 1; i++) {
-        current = await current.getDirectoryHandle(parts[i])
-      }
-      return await current.getFileHandle(parts[parts.length - 1])
-    } catch {
-      return null
-    }
+  async function getFile(root: FileSystemDirectoryHandle, path: string): Promise<File> {
+    const parts = path.split('/')
+    const name = parts.pop()!
+    let dir = root
+    for (const part of parts) dir = await dir.getDirectoryHandle(part)
+    return (await dir.getFileHandle(name)).getFile()
   }
 
-  async function resolveImageUrl(
-    dirHandle: FileSystemDirectoryHandle,
-    filePath: string,
-    imageSrc: string
-  ): Promise<string | null> {
-    // Resolve relative to the file's directory
-    const fileParts = filePath.split('/')
-    fileParts.pop()
-    const resolvedParts = [...fileParts, ...imageSrc.split('/')].filter(Boolean)
-
-    // Normalize path (handle ..)
-    const normalized: string[] = []
-    for (const part of resolvedParts) {
-      if (part === '..') normalized.pop()
-      else if (part !== '.') normalized.push(part)
-    }
-
-    const ext = '.' + normalized[normalized.length - 1].split('.').pop()?.toLowerCase()
-    if (!IMAGE_EXTENSIONS.includes(ext)) return null
-
-    const handle = await resolveFile(dirHandle, normalized.join('/'))
-    if (!handle) return null
-
+  /** Loads an image as a blob: address. The caller must release it. */
+  async function loadImage(root: FileSystemDirectoryHandle, path: string): Promise<ImageResult> {
+    if (!IMAGE_EXTENSION.test(path)) return { problem: `Image type not supported: ${path}` }
+    let file: File
     try {
-      const file = await handle.getFile()
-      if (file.size > MAX_IMAGE_SIZE) return null
-      return URL.createObjectURL(file)
+      file = await getFile(root, path)
     } catch {
-      return null
+      return { problem: `Image not found: ${path}` }
     }
+    if (file.size > MAX_IMAGE_SIZE) return { problem: `Image is over 10 MB: ${path}` }
+    return { url: URL.createObjectURL(file) }
   }
 
-  return { isSupported, pickDirectory, resolveFile, resolveImageUrl }
+  return { isSupported, pickDirectory, loadImage }
 }

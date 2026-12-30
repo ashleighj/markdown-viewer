@@ -1,95 +1,64 @@
 <script setup lang="ts">
-import { ref, computed, watch, defineAsyncComponent } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, defineAsyncComponent, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useViewerStore } from '../stores/viewerStore'
-import { useWorkspaceStore } from '../stores/workspaceStore'
-import { useMarkdown } from '../composables/useMarkdown'
-import { useFileSystem } from '../composables/useFileSystem'
+import { findSection, useMarkdown } from '../composables/useMarkdown'
+import { useDocumentLinks } from '../composables/useDocumentLinks'
+import { splitFrontMatter } from '../composables/frontMatter'
 import { isMarpDocument } from '../composables/marpDetect'
 
 const SlidesRenderer = defineAsyncComponent(() => import('./SlidesRenderer.vue'))
 
+const route = useRoute()
 const router = useRouter()
 const viewerStore = useViewerStore()
-const workspaceStore = useWorkspaceStore()
-const { resolveImageUrl: resolveImage } = useFileSystem()
 const contentEl = ref<HTMLElement | null>(null)
 
-const workspace = computed(() => {
-  const id = viewerStore.activeWorkspaceId
-  return id ? workspaceStore.workspaces.find(w => w.id === id) : null
-})
-
 const isMarp = computed(() => isMarpDocument(viewerStore.content))
+const parts = computed(() => splitFrontMatter(viewerStore.content))
 
-const { html } = useMarkdown(
-  computed(() => viewerStore.content),
-  {
-    async resolveImageUrl(src: string) {
-      if (viewerStore.sourceUrl) {
-        try {
-          return new URL(src, viewerStore.sourceUrl).toString()
-        } catch {
-          return null
-        }
-      }
-      if (!workspace.value || !viewerStore.activeFilePath) return null
-      return resolveImage(
-        workspace.value.directoryHandle,
-        viewerStore.activeFilePath,
-        src
-      )
-    },
-  }
+const { version, actionFor } = useMarkdown(
+  computed(() => parts.value.body),
+  contentEl,
+  useDocumentLinks()
 )
 
-// Sync rendered HTML back to store for TOC
-watch(html, (v) => {
-  viewerStore.renderedHtml = v
+// Tells the contents panel to read the headings again
+watch(version, () => viewerStore.renderVersion++, { immediate: true })
+
+const section = computed(() => {
+  const value = route.query.section
+  return typeof value === 'string' ? value : ''
+})
+
+function scrollToSection() {
+  if (!contentEl.value) return
+  if (section.value) findSection(contentEl.value, section.value)?.scrollIntoView()
+}
+
+watch(version, scrollToSection)
+watch(section, async (now) => {
+  await nextTick()
+  if (now) scrollToSection()
+  else contentEl.value?.parentElement?.scrollTo({ top: 0 }) // Back to before the jump
 })
 
 function onClick(e: MouseEvent) {
-  const target = (e.target as HTMLElement).closest('a')
-  if (!target) return
-  const href = target.getAttribute('href')
-  if (!href) return
-
-  // In-doc anchors: let the browser handle them
-  if (href.startsWith('#')) return
-
-  // Absolute URLs: let the browser handle them
-  if (href.startsWith('http://') || href.startsWith('https://')) return
-
-  e.preventDefault()
-
-  // URL mode: resolve relative links against the source URL
-  if (viewerStore.sourceUrl) {
-    let resolved: URL
-    try {
-      resolved = new URL(href, viewerStore.sourceUrl)
-    } catch {
-      return
-    }
-    if (resolved.pathname.endsWith('.md') || resolved.pathname.endsWith('.markdown')) {
-      router.push({ name: 'url', query: { u: resolved.toString() } })
-    } else {
-      window.open(resolved.toString(), '_blank', 'noopener,noreferrer')
-    }
+  const link = (e.target as Element).closest('a')
+  if (!link) return
+  const action = actionFor(link)
+  if (action) {
+    e.preventDefault()
+    action()
     return
   }
+  // Following a link to the section already in the address changes nothing, so scroll here.
+  const href = link.getAttribute('href')
+  if (href && href === router.resolve(route.fullPath).href) scrollToSection()
+}
 
-  // Workspace mode: resolve relative .md links within the workspace
-  if (href.endsWith('.md') && viewerStore.activeWorkspaceId) {
-    const currentDir = viewerStore.activeFilePath?.split('/').slice(0, -1).join('/') || ''
-    const parts = [...currentDir.split('/').filter(Boolean), ...href.split('/').filter(Boolean)]
-    const normalized: string[] = []
-    for (const p of parts) {
-      if (p === '..') normalized.pop()
-      else if (p !== '.') normalized.push(p)
-    }
-    const resolvedPath = normalized.join('/')
-    router.push(`/ws/${viewerStore.activeWorkspaceId}/${encodeURIComponent(resolvedPath)}`)
-  }
+function onEnter(e: KeyboardEvent) {
+  actionFor(e.target as Element)?.()
 }
 
 defineExpose({ contentEl })
@@ -97,11 +66,20 @@ defineExpose({ contentEl })
 
 <template>
   <SlidesRenderer v-if="isMarp" />
-  <div
-    v-else
-    ref="contentEl"
-    class="markdown-body max-w-prose mx-auto"
-    v-html="html"
-    @click="onClick"
-  />
+  <template v-else>
+    <details
+      v-if="parts.frontMatter"
+      class="max-w-prose mx-auto mb-4 text-gray-500 border border-gray-200 rounded-md px-3 py-2"
+    >
+      <summary class="cursor-pointer select-none text-xs">Document properties</summary>
+      <pre class="mt-2 text-xs whitespace-pre-wrap font-mono">{{ parts.frontMatter }}</pre>
+    </details>
+    <!-- Filled by useMarkdown -->
+    <div
+      ref="contentEl"
+      class="markdown-body max-w-prose mx-auto"
+      @click="onClick"
+      @keydown.enter="onEnter"
+    />
+  </template>
 </template>

@@ -16,11 +16,7 @@ const workspaceStore = useWorkspaceStore()
 const markdownRenderer = ref<InstanceType<typeof MarkdownRenderer> | null>(null)
 
 const workspaceId = computed(() => route.params.workspaceId as string)
-const filePath = computed(() => {
-  const raw = route.params.path
-  if (Array.isArray(raw)) return decodeURIComponent(raw.join('/'))
-  return decodeURIComponent(raw || '')
-})
+const filePath = computed(() => route.params.path as string) // already decoded
 
 const tree = computed(() => fileTreeStore.getTree(workspaceId.value))
 const contentRef = computed(() => markdownRenderer.value?.contentEl ?? null)
