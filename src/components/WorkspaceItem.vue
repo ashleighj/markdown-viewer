@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useSearchStore } from '../stores/searchStore'
+import { useUiStore } from '../stores/uiStore'
 import type { Workspace } from '../types'
 import FileTreeNode from './FileTreeNode.vue'
 
@@ -11,10 +12,12 @@ const props = defineProps<{ workspace: Workspace }>()
 const workspaceStore = useWorkspaceStore()
 const fileTreeStore = useFileTreeStore()
 const searchStore = useSearchStore()
+const ui = useUiStore()
 const expanded = ref(true)
 const connected = ref(true)
 const editing = ref(false)
 const editName = ref('')
+const renameInput = ref<HTMLInputElement | null>(null)
 const showContextMenu = ref(false)
 const contextMenuPos = ref({ x: 0, y: 0 })
 
@@ -27,6 +30,7 @@ onMounted(async () => {
   if (ok) {
     await fileTreeStore.scanDirectory(props.workspace.id, props.workspace.directoryHandle)
     fileTreeStore.startPolling(props.workspace.id, props.workspace.directoryHandle)
+    await searchStore.buildIndex()
   }
 })
 
@@ -40,17 +44,30 @@ async function reconnect() {
   }
 }
 
-function startRename() {
+async function startRename() {
   editName.value = props.workspace.name
   editing.value = true
   showContextMenu.value = false
+  await nextTick()
+  renameInput.value?.select()
 }
 
+// Enter closes the box, which also fires blur, so only the first call may save.
 async function finishRename() {
-  if (editName.value.trim()) {
-    await workspaceStore.renameWorkspace(props.workspace.id, editName.value.trim())
-  }
+  if (!editing.value) return
   editing.value = false
+  const name = editName.value.trim()
+  if (!name || name === props.workspace.name) return
+  try {
+    await workspaceStore.renameWorkspace(props.workspace.id, name)
+  } catch {
+    ui.notice = 'The new name could not be saved.'
+  }
+}
+
+function openIgnoreSettings() {
+  ui.ignoreSettingsFor = props.workspace.id
+  showContextMenu.value = false
 }
 
 async function remove() {
@@ -85,10 +102,10 @@ function closeContextMenu() {
           v-model="editName"
           @keyup.enter="finishRename"
           @blur="finishRename"
+          @keydown.escape.stop="editing = false"
           @click.stop
           class="flex-1 px-1 py-0 text-sm border border-blue-400 rounded outline-none"
           ref="renameInput"
-          autofocus
         >
       </template>
       <template v-else>
@@ -145,6 +162,13 @@ function closeContextMenu() {
             role="menuitem"
           >
             Rename
+          </button>
+          <button
+            @click="openIgnoreSettings"
+            class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
+            role="menuitem"
+          >
+            Ignore rules…
           </button>
           <button
             @click="remove"

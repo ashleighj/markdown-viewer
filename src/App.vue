@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useWorkspaceStore } from './stores/workspaceStore'
+import { useUiStore } from './stores/uiStore'
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts'
 import { useFileSystem } from './composables/useFileSystem'
 import AppSidebar from './components/AppSidebar.vue'
 import ShortcutOverlay from './components/ShortcutOverlay.vue'
 import OpenUrlDialog from './components/OpenUrlDialog.vue'
+import IgnoreSettings from './components/IgnoreSettings.vue'
 
 const workspaceStore = useWorkspaceStore()
+const ui = useUiStore()
 const { isSupported } = useFileSystem()
+
+const ignoreSettingsWorkspace = computed(() =>
+  workspaceStore.workspaces.find((w) => w.id === ui.ignoreSettingsFor)
+)
 
 useKeyboardShortcuts()
 
@@ -40,5 +47,22 @@ onMounted(async () => {
 
     <!-- Open URL dialog -->
     <OpenUrlDialog />
+
+    <!-- Ignore rules dialog -->
+    <IgnoreSettings
+      v-if="ignoreSettingsWorkspace"
+      :workspace="ignoreSettingsWorkspace"
+      @close="ui.ignoreSettingsFor = null"
+    />
+
+    <!-- Problems the person should know about -->
+    <div
+      v-if="ui.notice"
+      role="alert"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg shadow-lg"
+    >
+      {{ ui.notice }}
+      <button class="font-medium hover:underline" @click="ui.notice = null">Dismiss</button>
+    </div>
   </div>
 </template>

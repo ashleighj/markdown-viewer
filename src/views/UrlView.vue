@@ -3,6 +3,7 @@ import { computed, watch, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useViewerStore } from '../stores/viewerStore'
 import { useRecentUrlsStore } from '../stores/recentUrlsStore'
+import { useUiStore } from '../stores/uiStore'
 import BreadcrumbBar from '../components/BreadcrumbBar.vue'
 import MarkdownRenderer from '../components/MarkdownRenderer.vue'
 import TocPanel from '../components/TocPanel.vue'
@@ -11,6 +12,7 @@ import { isMarpDocument } from '../composables/marpDetect'
 const route = useRoute()
 const viewerStore = useViewerStore()
 const recentUrls = useRecentUrlsStore()
+const ui = useUiStore()
 const markdownRenderer = ref<InstanceType<typeof MarkdownRenderer> | null>(null)
 
 const url = computed(() => {
@@ -28,7 +30,11 @@ watch(
     if (!u) return
     await viewerStore.openUrl(u)
     if (!viewerStore.error) {
-      await recentUrls.add(u)
+      try {
+        await recentUrls.add(u)
+      } catch {
+        ui.notice = 'This page could not be added to your recent URLs.'
+      }
     }
   },
   { immediate: true }

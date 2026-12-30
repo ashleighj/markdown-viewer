@@ -8,6 +8,8 @@ export const useUiStore = defineStore('ui', () => {
   const showShortcutOverlay = ref(false)
   const showOpenUrlDialog = ref(false)
   const showIgnoredFiles = ref(false)
+  const ignoreSettingsFor = ref<string | null>(null) // workspace id
+  const notice = ref<string | null>(null)
 
   watch(sidebarWidth, (v) => localStorage.setItem('sidebarWidth', String(v)))
   watch(tocVisible, (v) => localStorage.setItem('tocVisible', String(v)))
@@ -25,6 +27,8 @@ export const useUiStore = defineStore('ui', () => {
     showShortcutOverlay,
     showOpenUrlDialog,
     showIgnoredFiles,
+    ignoreSettingsFor,
+    notice,
     toggleSidebar,
     toggleToc,
     toggleShortcutOverlay,

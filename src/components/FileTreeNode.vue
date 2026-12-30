@@ -5,7 +5,7 @@ import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useViewerStore } from '../stores/viewerStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useUiStore } from '../stores/uiStore'
-import { useIgnore } from '../composables/useIgnore'
+import { ignoreRuleFor, useIgnore } from '../composables/useIgnore'
 import type { FileNode } from '../types'
 
 const props = defineProps<{
@@ -65,16 +65,25 @@ function closeContextMenu() {
   showContextMenu.value = false
 }
 
-async function ignoreItem() {
-  const ws = workspaceStore.workspaces.find(w => w.id === props.workspaceId)
-  if (!ws) return
-  const pattern = props.node.type === 'directory'
-    ? `${props.node.path}/**`
-    : props.node.path
-  if (!ws.ignorePatterns.includes(pattern)) {
-    await workspaceStore.updateIgnorePatterns(ws.id, [...ws.ignorePatterns, pattern])
-  }
+const ownRule = computed(() => ignoreRuleFor(props.node.path, props.node.type))
+const hasOwnRule = computed(() => props.ignorePatterns.includes(ownRule.value))
+
+async function setIgnored(ignore: boolean) {
   showContextMenu.value = false
+  const others = props.ignorePatterns.filter((p) => p !== ownRule.value)
+  try {
+    await workspaceStore.updateIgnorePatterns(
+      props.workspaceId,
+      ignore ? [...others, ownRule.value] : others
+    )
+  } catch {
+    ui.notice = 'The ignore rule could not be saved.'
+  }
+}
+
+function openIgnoreSettings() {
+  showContextMenu.value = false
+  ui.ignoreSettingsFor = props.workspaceId
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -148,11 +157,29 @@ function handleKeydown(e: KeyboardEvent) {
           role="menu"
         >
           <button
-            @click="ignoreItem"
+            v-if="!ignored"
+            @click="setIgnored(true)"
             class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
             role="menuitem"
           >
             Ignore
+          </button>
+          <button
+            v-if="hasOwnRule"
+            @click="setIgnored(false)"
+            class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
+            role="menuitem"
+          >
+            Stop ignoring
+          </button>
+          <!-- Ignored by a wider rule, which only the settings can change -->
+          <button
+            v-if="ignored && !hasOwnRule"
+            @click="openIgnoreSettings"
+            class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
+            role="menuitem"
+          >
+            Ignore rules…
           </button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, toRaw } from 'vue'
 import { get, set, del, keys } from 'idb-keyval'
 import type { Workspace } from '../types'
 
@@ -44,19 +44,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     workspaces.value = workspaces.value.filter(w => w.id !== id)
   }
 
-  async function renameWorkspace(id: string, name: string) {
+  // Saves before updating the screen, so a failed save never looks successful.
+  // IndexedDB cannot copy Vue's proxies, so everything stored must be plain.
+  async function update(id: string, changes: Partial<Pick<Workspace, 'name' | 'ignorePatterns'>>) {
     const ws = workspaces.value.find(w => w.id === id)
     if (!ws) return
-    ws.name = name
-    await set(WS_PREFIX + id, { ...ws })
+    const next = { ...toRaw(ws), ...changes }
+    next.ignorePatterns = [...next.ignorePatterns]
+    await set(WS_PREFIX + id, next)
+    ws.name = next.name
+    ws.ignorePatterns = next.ignorePatterns
   }
 
-  async function updateIgnorePatterns(id: string, patterns: string[]) {
-    const ws = workspaces.value.find(w => w.id === id)
-    if (!ws) return
-    ws.ignorePatterns = patterns
-    await set(WS_PREFIX + id, { ...ws })
-  }
+  const renameWorkspace = (id: string, name: string) => update(id, { name })
+  const updateIgnorePatterns = (id: string, ignorePatterns: string[]) => update(id, { ignorePatterns })
 
   async function verifyPermission(ws: Workspace): Promise<boolean> {
     try {

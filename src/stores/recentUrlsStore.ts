@@ -21,18 +21,23 @@ export const useRecentUrlsStore = defineStore('recentUrls', () => {
     loaded.value = true
   }
 
+  // IndexedDB cannot copy Vue's proxies, so save plain objects.
+  async function save(next: RecentUrl[]) {
+    const plain = next.map((u) => ({ ...u }))
+    await set(KEY, plain)
+    urls.value = plain
+  }
+
   async function add(url: string) {
     await load()
     const filtered = urls.value.filter((u) => u.url !== url)
     filtered.unshift({ url, openedAt: new Date().toISOString() })
-    urls.value = filtered.slice(0, MAX)
-    await set(KEY, urls.value)
+    await save(filtered.slice(0, MAX))
   }
 
   async function remove(url: string) {
     await load()
-    urls.value = urls.value.filter((u) => u.url !== url)
-    await set(KEY, urls.value)
+    await save(urls.value.filter((u) => u.url !== url))
   }
 
   return { urls, load, add, remove }

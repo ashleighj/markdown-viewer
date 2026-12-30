@@ -22,9 +22,11 @@ export const useSearchStore = defineStore('search', () => {
   const indexing = ref(false)
   const active = computed(() => query.value.length > 0)
 
+  let latestBuild = 0
   let debounceTimer: number | null = null
 
   async function buildIndex() {
+    const build = ++latestBuild
     indexing.value = true
     const fileTreeStore = useFileTreeStore()
     const workspaceStore = useWorkspaceStore()
@@ -55,6 +57,8 @@ export const useSearchStore = defineStore('search', () => {
       }
     }
 
+    // Folders finish scanning at different times. Only the newest build has them all.
+    if (build !== latestBuild) return
     index.value = entries
     indexing.value = false
   }

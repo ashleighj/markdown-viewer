@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isMarpDocument } from '../../src/composables/marpDetect'
-import { useIgnore } from '../../src/composables/useIgnore'
+import { ignoreRuleFor, parseIgnoreRule, useIgnore } from '../../src/composables/useIgnore'
 import { useUrlFetch } from '../../src/composables/useUrlFetch'
 
 describe('isMarpDocument', () => {
@@ -35,6 +35,19 @@ describe('ignore rules', () => {
     expect(isIgnored('drafts')).toBe(true)
     expect(isIgnored('drafts/a/b.md')).toBe(true)
     expect(isIgnored('notes/a.md')).toBe(false)
+  })
+
+  it.each(['(auth)', '[draft]', 'a*b', 'c++', '{x}', 'what?', '!x'])('matches the folder "%s" only', (name) => {
+    const { isIgnored } = useIgnore([ignoreRuleFor(name, 'directory')])
+    expect(isIgnored(`${name}/a.md`)).toBe(true)
+    expect(isIgnored('other/a.md')).toBe(false)
+  })
+
+  it('tidies typed rules and rejects ones that cannot work', () => {
+    expect(parseIgnoreRule(' ./drafts/ ')).toBe('drafts/**')
+    expect(parseIgnoreRule('**/draft-*')).toBe('**/draft-*')
+    expect(() => parseIgnoreRule('  ')).toThrow()
+    expect(() => parseIgnoreRule('!a.md')).toThrow()
   })
 
   it.fails('covers dot folders inside an ignored folder', () => {
