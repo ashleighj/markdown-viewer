@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@marp-team/marp-core": "^4.3.0",
+    "dompurify": "^3.5.2",
     "idb-keyval": "^6.2.2",
     "markdown-it": "^14.1.1",
     "mermaid": "^11.14.0",

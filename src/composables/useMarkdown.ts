@@ -2,8 +2,9 @@ import { ref, watch, type Ref } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { createHighlighter, type Highlighter } from 'shiki'
 import mermaid from 'mermaid'
+import { sanitizeMarkdown } from './sanitize'
 
-mermaid.initialize({ startOnLoad: false, theme: 'default' })
+mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' })
 
 const md = new MarkdownIt({
   html: true,
@@ -34,6 +35,19 @@ md.inline.ruler.after('emphasis', 'tasklist', (state, silent) => {
 md.renderer.rules.tasklist_checkbox = (tokens, idx) => {
   const checked = tokens[idx].attrGet('checked') ? ' checked' : ''
   return `<input type="checkbox" disabled${checked}>`
+}
+
+// Column alignment is an inline style by default, which the sanitiser removes.
+for (const rule of ['th_open', 'td_open']) {
+  md.renderer.rules[rule] = (tokens, idx, options, _env, self) => {
+    const token = tokens[idx]
+    const align = /^text-align:(left|center|right)$/.exec(token.attrGet('style') ?? '')
+    if (align) {
+      token.attrs = token.attrs!.filter(([name]) => name !== 'style')
+      token.attrJoin('class', `cell-${align[1]}`)
+    }
+    return self.renderToken(tokens, idx, options)
+  }
 }
 
 let highlighter: Highlighter | null = null
@@ -71,7 +85,7 @@ export function useMarkdown(
     }
     previousUrls.value = []
 
-    let rendered = md.render(source.value)
+    let rendered = sanitizeMarkdown(md.render(source.value))
 
     // Add IDs to headings for TOC
     let headingIndex = 0
@@ -107,9 +121,10 @@ export function useMarkdown(
       }
     }
 
+    // Use functions as replacements: in a string, $& and similar have special meanings.
     let result = input
     for (const [original, replacement] of replacements) {
-      result = result.replace(original, replacement)
+      result = result.replace(original, () => replacement)
     }
     return result
   }
@@ -141,7 +156,7 @@ export function useMarkdown(
     }
 
     for (const [original, replacement] of replacements) {
-      newHtml = newHtml.replace(original, replacement)
+      newHtml = newHtml.replace(original, () => replacement)
     }
 
     if (replacements.length > 0) {
@@ -166,7 +181,7 @@ export function useMarkdown(
       const blobUrl = await options.resolveImageUrl(src)
       if (blobUrl) {
         previousUrls.value.push(blobUrl)
-        html.value = html.value.replace(original, original.replace(src, blobUrl))
+        html.value = html.value.replace(original, () => original.replace(src, () => blobUrl))
       }
     }
   }

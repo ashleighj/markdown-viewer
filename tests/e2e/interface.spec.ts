@@ -1,16 +1,16 @@
 import { test, expect } from './app'
 
 // Shortcuts, navigation and appearance.
-// Some tests describe features that do not exist yet: the Home link, tree arrow keys,
-// sidebar resizing and dark mode. Adjust their selectors if the finished design differs.
+// Some tests describe features that do not exist yet: tree arrow keys, sidebar
+// resizing and dark mode. Adjust their selectors if the finished design differs.
 
-test.fail('? can be typed in the search box', async ({ app, page }) => {
+test('? can be typed in the search box', async ({ app, page }) => {
   await app.search().click()
   await page.keyboard.type('a?b')
   await expect(app.search()).toHaveValue('a?b')
 })
 
-test.fail('? can be typed in the URL box', async ({ page, app }) => {
+test('? can be typed in the URL box', async ({ page, app }) => {
   await expect(app.main()).toContainText('Browse markdown')
   await page.locator('aside').getByRole('button', { name: /Open URL/ }).click()
   const input = page.getByRole('heading', { name: 'Open URL' }).locator('..').locator('input')
@@ -19,13 +19,13 @@ test.fail('? can be typed in the URL box', async ({ page, app }) => {
   await expect(input).toHaveValue('https://ok.test/a?b')
 })
 
-test.fail('the sidebar has a Home link', async ({ app, page }) => {
+test('the sidebar has a Home link', async ({ app, page }) => {
   await app.addFolder({ 'a.md': '# File A\n' })
   await page.locator('aside').getByRole('link', { name: 'Home' }).click()
   await expect(app.main()).toContainText('Browse markdown')
 })
 
-test.fail('the favicon exists', async ({ page, app }) => {
+test('the favicon exists', async ({ page, app }) => {
   await expect(app.main()).toContainText('Browse markdown')
   const type = await page.evaluate(async () => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]')!

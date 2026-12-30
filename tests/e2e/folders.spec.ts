@@ -62,7 +62,7 @@ test.fail('files in ignored dot folders are not searchable', async ({ app, page 
   await expect(page.locator('aside [aria-live]')).toHaveText('1 result')
 })
 
-test.fail('folders with brackets in their name can be ignored', async ({ app }) => {
+test('folders with brackets in their name can be ignored', async ({ app }) => {
   await app.addFolder({ 'a.md': '# File A\n', '(auth)/b.md': '# File B\n' })
   await app.ignore('(auth)')
   await expect(app.tree('(auth)')).toHaveCount(0)
@@ -82,7 +82,7 @@ test.fail('adding the same folder twice keeps one copy', async ({ app, page }) =
   await expect(app.tree('a.md')).toHaveCount(1)
 })
 
-test.fail('search works after a reload', async ({ app }) => {
+test('search works after a reload', async ({ app }) => {
   await app.addFolder({ 'a.md': 'needle\n' })
   await app.reload()
   await app.search().fill('needle')

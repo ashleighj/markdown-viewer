@@ -176,6 +176,8 @@ onUnmounted(() => {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
   border-radius: 6px;
   overflow: hidden;
+  /* Keeps position: fixed in a deck from covering the app. */
+  contain: layout paint;
   background: white;
 }
 

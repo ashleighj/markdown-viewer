@@ -52,6 +52,19 @@ export class App {
     await page.goto('/')
   }
 
+  /** Serves the app without its security policy, to test the sanitiser alone. */
+  async withoutPolicy() {
+    await this.page.route('/', async (route) => {
+      const response = await route.fetch()
+      const html = await response.text()
+      const open = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
+      expect(open).not.toBe(html)
+      await route.fulfill({ response, body: open })
+    })
+    await this.page.goto('/')
+    await this.page.reload()
+  }
+
   mockUrl(url: string, response: string | MockResponse) {
     this.urls.set(url, typeof response === 'string' ? { body: response } : response)
   }
@@ -86,7 +99,12 @@ export class App {
   /** Opens a file from the tree and waits until it is on screen. */
   async open(name: string, visibleText?: string) {
     await this.tree(name).click()
-    if (visibleText) await expect(this.main()).toContainText(visibleText)
+    if (visibleText) await this.waitForText(visibleText)
+  }
+
+  /** Allows for the slides code, which is large and loads with the first deck. */
+  async waitForText(text: string) {
+    await expect(this.main()).toContainText(text, { timeout: 10_000 })
   }
 
   async openUrl(url: string) {

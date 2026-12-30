@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { Marp } from '@marp-team/marp-core'
+import { sanitizeSlide } from './sanitize'
 
 let marp: Marp | null = null
 
@@ -39,7 +40,7 @@ export function useMarp(
 
     try {
       const result = getMarp().render(source.value, { htmlAsArray: true })
-      slides.value = result.html
+      slides.value = result.html.map(sanitizeSlide)
       css.value = result.css
       await resolveImages()
     } catch (e) {
@@ -70,7 +71,7 @@ export function useMarp(
         const blobUrl = await options.resolveImageUrl(src)
         if (blobUrl) {
           previousUrls.value.push(blobUrl)
-          html = html.replace(original, original.replace(src, blobUrl))
+          html = html.replace(original, () => original.replace(src, () => blobUrl))
         }
       }
 
@@ -85,7 +86,7 @@ export function useMarp(
         const blobUrl = await options.resolveImageUrl(src)
         if (blobUrl) {
           previousUrls.value.push(blobUrl)
-          html = html.replace(original, original.replace(src, blobUrl))
+          html = html.replace(original, () => original.replace(src, () => blobUrl))
         }
       }
 
