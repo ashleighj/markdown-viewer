@@ -5,6 +5,7 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useSearchStore } from '../stores/searchStore'
 import { useRecentUrlsStore } from '../stores/recentUrlsStore'
+import { useViewerStore } from '../stores/viewerStore'
 import { useFileSystem } from '../composables/useFileSystem'
 
 const router = useRouter()
@@ -15,6 +16,8 @@ const recentUrls = useRecentUrlsStore()
 const { pickDirectory, isSupported } = useFileSystem()
 
 const urlInput = ref('')
+
+useViewerStore().clearContent()
 
 onMounted(async () => {
   await recentUrls.load()

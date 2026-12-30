@@ -38,8 +38,14 @@ async function addWorkspace() {
     class="flex flex-col border-r border-gray-200 bg-gray-50 overflow-hidden"
     :style="sidebarStyle"
   >
-    <!-- Search -->
-    <div class="p-3 border-b border-gray-200">
+    <div class="p-3 border-b border-gray-200 space-y-2">
+      <router-link
+        to="/"
+        class="block px-1 text-sm font-medium text-gray-600 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-blue-500"
+      >
+        Home
+      </router-link>
+      <!-- Search -->
       <SearchPanel />
     </div>
 

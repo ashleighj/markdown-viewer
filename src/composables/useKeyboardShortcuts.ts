@@ -4,6 +4,11 @@ import { useUiStore } from '../stores/uiStore'
 export function useKeyboardShortcuts() {
   const ui = useUiStore()
 
+  function isTyping(e: KeyboardEvent) {
+    const el = e.target as HTMLElement | null
+    return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  }
+
   function handler(e: KeyboardEvent) {
     const meta = e.metaKey || e.ctrlKey
 
@@ -49,7 +54,7 @@ export function useKeyboardShortcuts() {
     }
 
     // ? or Cmd+/: shortcut overlay
-    if (e.key === '?' || (meta && e.key === '/')) {
+    if ((e.key === '?' && !isTyping(e)) || (meta && e.key === '/')) {
       e.preventDefault()
       ui.toggleShortcutOverlay()
       return
