@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "pnpm test:unit && pnpm test:e2e",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@marp-team/marp-core": "^4.3.0",
@@ -20,15 +23,18 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.2.2",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.12.0",
     "@types/picomatch": "^4.0.2",
     "@vitejs/plugin-vue": "^6.0.5",
     "@vue/tsconfig": "^0.9.0",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.2.2",
     "typescript": "~5.9.3",
     "vite": "^8.0.1",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.2.5"
   }
 }

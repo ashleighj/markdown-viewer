@@ -1,5 +1,5 @@
 [tools]
-node = "25"
+node = "24"
 pnpm = "10"
 
 [tasks.install]
@@ -21,3 +21,11 @@ run = "pnpm preview"
 [tasks.typecheck]
 description = "Run type checking"
 run = "vue-tsc -b"
+
+[tasks.test]
+description = "Run unit and browser tests"
+run = "pnpm test"
+
+[tasks.browsers]
+description = "Download the browser used by the tests (once)"
+run = "pnpm exec playwright install chromium"
