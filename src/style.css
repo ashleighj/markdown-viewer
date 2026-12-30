@@ -44,6 +44,10 @@ html, body, #app {
 .markdown-body img { max-width: 100%; border-radius: 4px; }
 .markdown-body del { color: #9ca3af; }
 
+/* A line opened from search */
+.markdown-body .found-line { animation: found-line 2.5s ease-out; }
+@keyframes found-line { 0%, 60% { background-color: #fef08a; box-shadow: 0 0 0 4px #fef08a; } }
+
 /* Mermaid diagrams */
 .markdown-body .mermaid-diagram { margin: 0 0 1rem; text-align: center; overflow-x: auto; }
 .markdown-body .mermaid-diagram svg { max-width: 100%; height: auto; }

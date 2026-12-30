@@ -40,6 +40,31 @@ md.core.ruler.after('inline', 'task-list-boxes', (state) => {
   }
 })
 
+// Records the source line of each block, so search can open a file at a match.
+md.core.ruler.push('source-lines', (state) => {
+  for (const token of state.tokens) {
+    if (token.map && token.nesting !== -1 && token.type !== 'inline') {
+      token.attrSet('data-line', String(token.map[0]))
+    }
+  }
+})
+
+/** Finds the block, or the line of code, that a source line (from 0) ended up in. */
+export function findLine(root: HTMLElement, line: number): Element | null {
+  let best: HTMLElement | null = null
+  let bestLine = -1
+  for (const el of root.querySelectorAll<HTMLElement>('[data-line]')) {
+    const start = Number(el.dataset.line)
+    if (start <= line && start >= bestLine) {
+      best = el
+      bestLine = start
+    }
+  }
+  // Skips the opening fence
+  const codeLine = best?.matches('.shiki') && best.querySelectorAll('.line')[line - bestLine - 1]
+  return codeLine || best
+}
+
 /** What a link in the document should do. */
 export type LinkTarget =
   | { href: string; broken?: boolean } // a page in this app
@@ -134,6 +159,7 @@ export function useMarkdown(
   options: MarkdownOptions
 ) {
   const version = ref(0)
+  const settled = ref(false) // images and diagrams have their final size
   const actions = new WeakMap<Element, () => void>()
   let latest = 0
   let shownUrls: string[] = [] // blob: addresses in use by the page
@@ -223,6 +249,7 @@ export function useMarkdown(
           const figure = document.createElement('div')
           figure.className = 'mermaid-diagram'
           figure.append(trustedElement(drawing.svg))
+          figure.dataset.line = code.dataset.line
           pre.replaceWith(figure)
         } else {
           pre.before(message('diagram-problem', drawing.problem))
@@ -232,7 +259,10 @@ export function useMarkdown(
 
       const html = await highlight(text, lang).catch(() => null) // leave it plain
       if (isStale()) return
-      if (html) pre.replaceWith(trustedElement(html))
+      if (!html) continue
+      const block = trustedElement(html) as HTMLElement
+      block.dataset.line = code.dataset.line
+      pre.replaceWith(block)
     }
   }
 
@@ -269,6 +299,8 @@ export function useMarkdown(
     shownUrls = urls
     version.value++
     await finished
+    await Promise.allSettled(urls.map(decodeImage))
+    if (!isStale()) settled.value = true
   }
 
   watch([source, target], render, { immediate: true, flush: 'post' })
@@ -278,5 +310,5 @@ export function useMarkdown(
     release(shownUrls)
   })
 
-  return { version, actionFor: (el: Element) => actions.get(el) }
+  return { version, settled, actionFor: (el: Element) => actions.get(el) }
 }

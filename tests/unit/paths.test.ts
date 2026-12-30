@@ -39,6 +39,7 @@ describe('splitFrontMatter', () => {
     expect(splitFrontMatter('---\ntitle: x\ntags:\n  - a\n---\n# Hi')).toEqual({
       frontMatter: 'title: x\ntags:\n  - a',
       body: '# Hi',
+      bodyLine: 5,
     })
     expect(splitFrontMatter('---\r\ntitle: x\r\n---\r\nHi').body).toBe('Hi')
   })
@@ -46,7 +47,7 @@ describe('splitFrontMatter', () => {
   it.each(['# Hi', '---\n\nText\n\n---\n', '---\nJust text\n---\n', '---\ntitle: x\nno end'])(
     'leaves %j alone',
     (source) => {
-      expect(splitFrontMatter(source)).toEqual({ frontMatter: '', body: source })
+      expect(splitFrontMatter(source)).toEqual({ frontMatter: '', body: source, bodyLine: 0 })
     }
   )
 })

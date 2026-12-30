@@ -4,6 +4,7 @@ import { get, set, del, keys } from 'idb-keyval'
 import type { Workspace } from '../types'
 
 const WS_PREFIX = 'workspace:'
+const DEFAULT_IGNORE = ['**/node_modules/**', '**/.git/**']
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const workspaces = ref<Workspace[]>([])
@@ -18,7 +19,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const loaded: Workspace[] = []
       for (const key of wsKeys) {
         const ws = await get<Workspace>(key)
-        if (ws) loaded.push(ws)
+        if (ws) loaded.push(await upgrade(ws))
       }
       loaded.sort((a, b) => a.addedAt.localeCompare(b.addedAt))
       workspaces.value = loaded
@@ -27,17 +28,30 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  /** The first default only covered node_modules at the top of a folder. */
+  async function upgrade(ws: Workspace): Promise<Workspace> {
+    if (!ws.ignorePatterns.includes('node_modules/**')) return ws
+    const kept = ws.ignorePatterns.filter((p) => p !== 'node_modules/**')
+    const next = { ...ws, ignorePatterns: [...new Set([...DEFAULT_IGNORE, ...kept])] }
+    await set(WS_PREFIX + ws.id, next).catch(() => {}) // tried again next time
+    return next
+  }
+
+  /** Returns the existing entry if this folder has been added before. */
   async function addWorkspace(handle: FileSystemDirectoryHandle): Promise<Workspace> {
+    for (const ws of workspaces.value) {
+      if (await ws.directoryHandle.isSameEntry(handle).catch(() => false)) return ws
+    }
     const ws: Workspace = {
       id: crypto.randomUUID(),
       name: handle.name,
       directoryHandle: handle,
-      ignorePatterns: ['node_modules/**'],
+      ignorePatterns: DEFAULT_IGNORE,
       addedAt: new Date().toISOString(),
     }
     await set(WS_PREFIX + ws.id, ws)
     workspaces.value.push(ws)
-    return ws
+    return workspaces.value.at(-1)!
   }
 
   async function removeWorkspace(id: string) {

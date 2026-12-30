@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useUiStore } from '../stores/uiStore'
@@ -13,7 +13,7 @@ const workspaceStore = useWorkspaceStore()
 const fileTreeStore = useFileTreeStore()
 const connect = useConnect()
 const ui = useUiStore()
-const expanded = ref(true)
+const expanded = computed(() => !fileTreeStore.collapsed.has(props.workspace.id))
 const connected = computed(() => workspaceStore.permissions[props.workspace.id] !== 'needed')
 const editing = ref(false)
 const editName = ref('')
@@ -22,9 +22,13 @@ const showContextMenu = ref(false)
 const contextMenuPos = ref({ x: 0, y: 0 })
 
 const tree = computed(() => fileTreeStore.getTree(props.workspace.id))
-const fileCount = computed(() => fileTreeStore.countFiles(tree.value.nodes))
+const fileCount = computed(() => tree.value.nodes.reduce((sum, n) => sum + n.count, 0))
+const firstScan = computed(() => tree.value.lastScanned === null && !tree.value.error)
 
-onMounted(() => connect(props.workspace))
+function toggleExpanded() {
+  const { collapsed } = fileTreeStore
+  if (!collapsed.delete(props.workspace.id)) collapsed.add(props.workspace.id)
+}
 
 const reconnect = () => connect(props.workspace, { ask: true })
 
@@ -55,9 +59,10 @@ function openIgnoreSettings() {
 }
 
 async function remove() {
-  fileTreeStore.removeTree(props.workspace.id)
-  await workspaceStore.removeWorkspace(props.workspace.id)
   showContextMenu.value = false
+  const { id } = props.workspace
+  await workspaceStore.removeWorkspace(id)
+  fileTreeStore.remove(id)
 }
 
 function onContextMenu(e: MouseEvent) {
@@ -76,7 +81,7 @@ function closeContextMenu() {
     <!-- Workspace header -->
     <div
       class="flex items-center gap-1 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer"
-      @click="expanded = !expanded"
+      @click="toggleExpanded"
       @contextmenu="onContextMenu"
     >
       <span class="text-xs text-gray-400 w-4 text-center">{{ expanded ? '▼' : '▶' }}</span>
@@ -96,8 +101,8 @@ function closeContextMenu() {
         <span class="flex-1 truncate">{{ workspace.name }}</span>
       </template>
 
-      <span v-if="connected && !tree.scanning" class="text-xs text-gray-400">{{ fileCount }}</span>
-      <span v-if="tree.scanning" class="text-xs text-gray-400 animate-pulse">...</span>
+      <span v-if="connected && !firstScan" class="text-xs text-gray-400">{{ fileCount }}</span>
+      <span v-if="connected && firstScan" class="text-xs text-gray-400 animate-pulse">...</span>
       <span v-if="!connected" class="text-xs text-red-400">disconnected</span>
     </div>
 
@@ -114,7 +119,7 @@ function closeContextMenu() {
     <!-- File tree -->
     <div v-if="expanded && connected" class="pb-1">
       <div v-if="tree.error" class="px-6 py-1 text-xs text-red-500">{{ tree.error }}</div>
-      <div v-else-if="tree.nodes.length === 0 && !tree.scanning" class="px-6 py-2 text-xs text-gray-400">
+      <div v-else-if="fileCount === 0 && !firstScan" class="px-6 py-2 text-xs text-gray-400">
         No markdown files found
       </div>
       <FileTreeNode
@@ -123,7 +128,6 @@ function closeContextMenu() {
         :node="node"
         :workspace-id="workspace.id"
         :depth="1"
-        :ignore-patterns="workspace.ignorePatterns"
       />
     </div>
 

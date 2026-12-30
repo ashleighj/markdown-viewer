@@ -1,21 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useWorkspaceStore } from '../stores/workspaceStore'
-import { useFileTreeStore } from '../stores/fileTreeStore'
-import { useSearchStore } from '../stores/searchStore'
 import { useRecentUrlsStore } from '../stores/recentUrlsStore'
+import { useAddFolder } from '../composables/useAddFolder'
 import { useOpenDocument } from '../composables/useOpenDocument'
 import { useViewerStore } from '../stores/viewerStore'
 import { useFileSystem } from '../composables/useFileSystem'
 
-const router = useRouter()
 const openDocument = useOpenDocument()
-const workspaceStore = useWorkspaceStore()
-const fileTreeStore = useFileTreeStore()
-const searchStore = useSearchStore()
 const recentUrls = useRecentUrlsStore()
-const { pickDirectory, isSupported } = useFileSystem()
+const addFolder = useAddFolder()
+const { isSupported } = useFileSystem()
 
 const urlInput = ref('')
 
@@ -24,16 +18,6 @@ useViewerStore().clear()
 onMounted(async () => {
   await recentUrls.load()
 })
-
-async function addFolder() {
-  const handle = await pickDirectory()
-  if (!handle) return
-  const ws = await workspaceStore.addWorkspace(handle)
-  await fileTreeStore.scanDirectory(ws.id, handle)
-  fileTreeStore.startPolling(ws.id, handle)
-  await searchStore.buildIndex()
-  router.push(`/ws/${ws.id}`)
-}
 
 function openUrl() {
   const url = urlInput.value.trim()

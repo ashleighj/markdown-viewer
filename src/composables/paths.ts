@@ -41,8 +41,11 @@ export function resolveLocalPath(fromFile: string, address: string): LocalPath |
 }
 
 /** The app address of a file. Takes a plain path; the router does the encoding. */
-export function fileRoute(workspaceId: string, path: string, section?: string) {
-  return { name: 'file', params: { workspaceId, path }, query: section ? { section } : {} }
+export function fileRoute(workspaceId: string, path: string, section?: string, line?: number) {
+  const query: Record<string, string> = {}
+  if (section) query.section = section
+  if (line) query.line = String(line)
+  return { name: 'file', params: { workspaceId, path }, query }
 }
 
 /** The app address of a markdown page on the web. */

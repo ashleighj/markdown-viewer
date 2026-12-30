@@ -8,11 +8,13 @@ export function useFileSystem() {
     return 'showDirectoryPicker' in window
   }
 
+  /** Returns null if the person cancels. */
   async function pickDirectory(): Promise<FileSystemDirectoryHandle | null> {
     try {
       return await window.showDirectoryPicker({ mode: 'read' })
-    } catch {
-      return null // user cancelled
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return null
+      throw e
     }
   }
 

@@ -4,6 +4,7 @@ import { useUiStore } from '../stores/uiStore'
 import { useViewerStore } from '../stores/viewerStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import type { FileNode } from '../types'
+import { createIgnore } from './useIgnore'
 import { decode, fileRoute, isExternal, isMarkdownPath, resolveLocalPath, urlRoute } from './paths'
 import { useFileSystem } from './useFileSystem'
 import type { ImageResult, LinkTarget } from './useMarkdown'
@@ -62,7 +63,13 @@ export function useDocumentLinks() {
       return { title: 'Show this folder in the sidebar', action: () => trees.reveal(workspaceId, path) }
     }
 
-    if (isMarkdownPath(path)) return { href: appLink(fileRoute(workspaceId, path)), broken: true }
+    // Ignored folders are not scanned, so nothing is known about the files in them.
+    const rules = workspaces.workspaces.find((w) => w.id === workspaceId)?.ignorePatterns ?? []
+    const unknown = createIgnore(rules)(path)
+    if (isMarkdownPath(path)) {
+      return { href: appLink(fileRoute(workspaceId, path, section)), broken: !unknown }
+    }
+    if (unknown) return explain(`“${path}” is hidden by your ignore rules.`)
     if (href.split(/[?#]/)[0].endsWith('/')) return explain(`No markdown files in “${path}”.`)
     return explain(`“${path}” is not a markdown file, so it can’t be opened here.`)
   }

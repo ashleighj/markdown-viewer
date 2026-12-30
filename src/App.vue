@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useWorkspaceStore } from './stores/workspaceStore'
+import { useSearchStore } from './stores/searchStore'
 import { useUiStore } from './stores/uiStore'
+import { useConnect } from './composables/useConnect'
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts'
 import { useFileSystem } from './composables/useFileSystem'
 import AppSidebar from './components/AppSidebar.vue'
@@ -17,10 +19,13 @@ const ignoreSettingsWorkspace = computed(() =>
   workspaceStore.workspaces.find((w) => w.id === ui.ignoreSettingsFor)
 )
 
+const connect = useConnect()
+useSearchStore() // indexes folders even while the sidebar is hidden
 useKeyboardShortcuts()
 
 onMounted(async () => {
   await workspaceStore.loadWorkspaces()
+  for (const ws of workspaceStore.workspaces) connect(ws)
 })
 </script>
 

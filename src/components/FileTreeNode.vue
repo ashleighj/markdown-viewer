@@ -5,14 +5,13 @@ import { useViewerStore } from '../stores/viewerStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useUiStore } from '../stores/uiStore'
 import { useOpenDocument } from '../composables/useOpenDocument'
-import { ignoreRuleFor, useIgnore } from '../composables/useIgnore'
+import { ignoreRuleFor } from '../composables/useIgnore'
 import type { FileNode } from '../types'
 
 const props = defineProps<{
   node: FileNode
   workspaceId: string
   depth: number
-  ignorePatterns: string[]
 }>()
 
 const { openFile } = useOpenDocument()
@@ -21,8 +20,7 @@ const viewerStore = useViewerStore()
 const workspaceStore = useWorkspaceStore()
 const ui = useUiStore()
 
-const { isIgnored } = useIgnore(computed(() => props.ignorePatterns))
-const ignored = computed(() => isIgnored(props.node.path))
+const ignored = computed(() => props.node.ignored)
 const expanded = computed(() => fileTreeStore.getExpanded(props.workspaceId).has(props.node.path))
 const isActive = computed(() =>
   viewerStore.activeWorkspaceId === props.workspaceId &&
@@ -31,19 +29,14 @@ const isActive = computed(() =>
 const showContextMenu = ref(false)
 const contextMenuPos = ref({ x: 0, y: 0 })
 
-const visible = computed(() => {
-  if (!ignored.value) return true
-  return ui.showIgnoredFiles
-})
-
-const childCount = computed(() => {
-  if (props.node.type !== 'directory' || !props.node.children) return 0
-  return fileTreeStore.countFiles(props.node.children)
-})
+// A folder with nothing but ignored files is hidden along with them.
+const visible = computed(() =>
+  ui.showIgnoredFiles || (!ignored.value && (props.node.count > 0 || !!props.node.unreadable))
+)
 
 function toggle() {
   if (props.node.type === 'directory') {
-    fileTreeStore.toggleExpanded(props.workspaceId, props.node.path)
+    fileTreeStore.toggleExpanded(props.workspaceId, props.node)
   }
 }
 
@@ -64,11 +57,14 @@ function closeContextMenu() {
 }
 
 const ownRule = computed(() => ignoreRuleFor(props.node.path, props.node.type))
-const hasOwnRule = computed(() => props.ignorePatterns.includes(ownRule.value))
+const rules = computed(() =>
+  workspaceStore.workspaces.find((w) => w.id === props.workspaceId)?.ignorePatterns ?? []
+)
+const hasOwnRule = computed(() => rules.value.includes(ownRule.value))
 
 async function setIgnored(ignore: boolean) {
   showContextMenu.value = false
-  const others = props.ignorePatterns.filter((p) => p !== ownRule.value)
+  const others = rules.value.filter((p) => p !== ownRule.value)
   try {
     await workspaceStore.updateIgnorePatterns(
       props.workspaceId,
@@ -123,8 +119,9 @@ function handleKeydown(e: KeyboardEvent) {
       <span class="flex-1 truncate">{{ node.name }}</span>
 
       <!-- File count badge for directories -->
-      <span v-if="node.type === 'directory'" class="text-xs text-gray-400 shrink-0">
-        {{ childCount }}
+      <span v-if="node.unreadable" class="text-xs text-red-400 shrink-0">can’t read</span>
+      <span v-else-if="node.type === 'directory' && !ignored" class="text-xs text-gray-400 shrink-0">
+        {{ node.count }}
       </span>
     </div>
 
@@ -136,8 +133,14 @@ function handleKeydown(e: KeyboardEvent) {
         :node="child"
         :workspace-id="workspaceId"
         :depth="depth + 1"
-        :ignore-patterns="ignorePatterns"
       />
+      <div
+        v-if="node.children.length === 0"
+        class="py-0.5 text-xs text-gray-400"
+        :style="{ paddingLeft: `${(depth + 1) * 16 + 28}px` }"
+      >
+        {{ node.unreadable ? 'This folder could not be read' : 'No markdown files' }}
+      </div>
     </div>
 
     <!-- Context menu -->

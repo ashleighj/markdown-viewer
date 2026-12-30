@@ -36,6 +36,7 @@ export const useViewerStore = defineStore('viewer', () => {
   const missing = ref(false) // the open file has gone from disk
   const refreshing = ref(false)
   const loadId = ref(0) // a new number for each document opened
+  const jumps = ref(0) // goes up when a link to the open place is used again
   const renderVersion = ref(0) // goes up when the document on screen changes
 
   let openedUrl = ''
@@ -226,6 +227,7 @@ export const useViewerStore = defineStore('viewer', () => {
     missing,
     refreshing,
     loadId,
+    jumps,
     renderVersion,
     clear,
     hold,

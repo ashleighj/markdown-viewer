@@ -1,66 +1,52 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useSearchStore } from '../stores/searchStore'
+import { nextTick, ref, watch } from 'vue'
+import { MAX_RESULTS, useSearchStore } from '../stores/searchStore'
 import { useOpenDocument } from '../composables/useOpenDocument'
+import type { SearchResult } from '../types'
 
 const { openFile } = useOpenDocument()
 const searchStore = useSearchStore()
-const input = ref('')
-const selectedIndex = ref(-1)
+const input = ref(searchStore.query)
+const selected = ref(0)
+const listEl = ref<HTMLElement | null>(null)
 
-function onInput() {
-  searchStore.search(input.value)
-  selectedIndex.value = -1
-}
+watch(() => searchStore.query, () => { selected.value = 0 })
 
 function clear() {
   input.value = ''
   searchStore.clear()
-  selectedIndex.value = -1
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    clear()
-    return
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    if (selectedIndex.value < searchStore.results.length - 1) {
-      selectedIndex.value++
-    }
-  }
-  if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    if (selectedIndex.value > 0) {
-      selectedIndex.value--
-    }
-  }
-  if (e.key === 'Enter' && selectedIndex.value >= 0) {
-    const result = searchStore.results[selectedIndex.value]
-    if (result) openResult(result.workspaceId, result.filePath)
-  }
+async function move(by: number) {
+  const last = searchStore.results.length - 1
+  selected.value = Math.max(0, Math.min(last, selected.value + by))
+  await nextTick()
+  listEl.value?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
 }
 
-function openResult(workspaceId: string, filePath: string) {
-  openFile(workspaceId, filePath)
+function openSelected() {
+  const result = searchStore.results[selected.value]
+  if (result) open(result)
+}
+
+function open(result: SearchResult, line = result.matches[0]?.line) {
+  openFile(result.workspaceId, result.filePath, line)
   clear()
 }
 
-function highlightMatch(text: string, query: string): string {
-  if (!query) return escapeHtml(text)
-  const escaped = escapeHtml(text)
-  const escapedQuery = escapeHtml(query)
-  const regex = new RegExp(`(${escapeRegex(escapedQuery)})`, 'gi')
-  return escaped.replace(regex, '<mark class="bg-yellow-200 rounded px-0.5">$1</mark>')
+/** Splits text around each match: every second piece is a match. */
+function pieces(text: string): string[] {
+  const query = searchStore.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return query ? text.split(new RegExp(`(${query})`, 'gi')) : [text]
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Trims a line so that its first match can be seen. */
+function snippet(text: string): string[] {
+  const all = pieces(text.trim())
+  if (all.length > 1 && all[0].length > 30) all[0] = `…${all[0].slice(-25)}`
+  const last = all.length - 1
+  all[last] = all[last].slice(0, 200)
+  return all
 }
 </script>
 
@@ -68,48 +54,73 @@ function escapeRegex(s: string): string {
   <div class="relative">
     <input
       v-model="input"
-      @input="onInput"
-      @keydown="onKeydown"
       data-search-input
       type="text"
+      aria-label="Search files"
       placeholder="Search files..."
       class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+      @focus="searchStore.updateIndex()"
+      @input="searchStore.search(input)"
+      @keydown.escape="clear"
+      @keydown.down.prevent="move(1)"
+      @keydown.up.prevent="move(-1)"
+      @keydown.enter="openSelected"
     >
     <button
       v-if="input"
-      @click="clear"
+      aria-label="Clear search"
       class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+      @click="clear"
     >
       ✕
     </button>
   </div>
 
-  <!-- Search results overlay in sidebar -->
   <div v-if="searchStore.active" class="mt-2">
-    <div v-if="searchStore.searching" class="text-xs text-gray-400 px-1">Searching...</div>
-    <div v-else-if="searchStore.results.length === 0" class="text-xs text-gray-400 px-1">
-      No results found. Check your ignore rules or try different terms.
-    </div>
-    <div v-else class="space-y-1 max-h-80 overflow-y-auto thin-scrollbar">
+    <div
+      v-if="searchStore.results.length > 0"
+      ref="listEl"
+      role="listbox"
+      aria-label="Search results"
+      class="space-y-1 max-h-80 overflow-y-auto thin-scrollbar"
+    >
       <div
         v-for="(result, idx) in searchStore.results"
         :key="`${result.workspaceId}:${result.filePath}`"
+        role="option"
+        :aria-selected="idx === selected"
         class="rounded px-2 py-1.5 cursor-pointer text-xs"
-        :class="idx === selectedIndex ? 'bg-blue-100' : 'hover:bg-gray-100'"
-        @click="openResult(result.workspaceId, result.filePath)"
+        :class="idx === selected ? 'bg-blue-100' : 'hover:bg-gray-100'"
+        @click="open(result)"
       >
-        <div class="font-medium text-gray-700 truncate">{{ result.filePath }}</div>
+        <div class="font-medium text-gray-700 break-all">
+          <template v-for="(piece, i) in pieces(result.filePath)" :key="i">
+            <mark v-if="i % 2" class="bg-yellow-200 rounded">{{ piece }}</mark>
+            <template v-else>{{ piece }}</template>
+          </template>
+        </div>
         <div class="text-gray-500 text-[11px]">{{ result.workspaceName }}</div>
         <div
-          v-for="(match, mi) in result.matches"
-          :key="mi"
-          class="text-gray-500 truncate mt-0.5"
-          v-html="highlightMatch(match.text.trim(), searchStore.query)"
-        />
+          v-for="match in result.matches"
+          :key="match.line"
+          class="text-gray-500 truncate mt-0.5 hover:text-gray-900"
+          :title="`Line ${match.line}`"
+          @click.stop="open(result, match.line)"
+        >
+          <template v-for="(piece, i) in snippet(match.text)" :key="i">
+            <mark v-if="i % 2" class="bg-yellow-200 rounded">{{ piece }}</mark>
+            <template v-else>{{ piece }}</template>
+          </template>
+        </div>
       </div>
     </div>
+
     <div class="text-xs text-gray-400 px-1 mt-1" aria-live="polite">
-      {{ searchStore.results.length }} result{{ searchStore.results.length === 1 ? '' : 's' }}
+      <template v-if="searchStore.searching">Searching…</template>
+      <template v-else-if="searchStore.indexing && searchStore.total === 0">Reading files…</template>
+      <template v-else-if="searchStore.total === 0">No results. Ignored files are not searched.</template>
+      <template v-else-if="searchStore.total > MAX_RESULTS">First {{ MAX_RESULTS }} of {{ searchStore.total }} results</template>
+      <template v-else>{{ searchStore.total }} result{{ searchStore.total === 1 ? '' : 's' }}</template>
     </div>
   </div>
 </template>

@@ -1,41 +1,50 @@
 import { defineStore } from 'pinia'
-import { reactive, ref } from 'vue'
-import type { FileNode } from '../types'
-import { isMarkdownPath } from '../composables/paths'
+import { markRaw, reactive, watch } from 'vue'
+import type { FileNode, Workspace } from '../types'
+import { createIgnore } from '../composables/useIgnore'
+import { applyIgnore, sameTree, scanFolder } from '../composables/scanFolder'
+import { useUiStore } from './uiStore'
+import { useWorkspaceStore } from './workspaceStore'
 
 interface WorkspaceTree {
   nodes: FileNode[]
-  scanning: boolean
   error: string | null
   lastScanned: number | null
 }
 
+interface Job {
+  timer: number
+  running: Promise<void> | null
+  again: boolean // asked for during a scan, so scan once more after it
+}
+
+const SCAN_EVERY = 10_000
+
+/** The files in each folder, kept up to date while the tab is visible. */
 export const useFileTreeStore = defineStore('fileTree', () => {
+  const workspaces = useWorkspaceStore()
+  const ui = useUiStore()
   const trees = reactive<Record<string, WorkspaceTree>>({})
   const expandedPaths = reactive<Record<string, Set<string>>>({})
-  const pollTimers = ref<Record<string, number>>({})
+  const collapsed = reactive(new Set<string>()) // workspaces closed in the sidebar
+  const jobs = new Map<string, Job>()
 
+  // Read back after creating: the assignment itself returns an object Vue does not track.
   function getTree(workspaceId: string): WorkspaceTree {
-    if (!trees[workspaceId]) {
-      trees[workspaceId] = { nodes: [], scanning: false, error: null, lastScanned: null }
-    }
+    trees[workspaceId] ??= { nodes: markRaw([]), error: null, lastScanned: null }
     return trees[workspaceId]
   }
 
   function getExpanded(workspaceId: string): Set<string> {
-    if (!expandedPaths[workspaceId]) {
-      expandedPaths[workspaceId] = new Set()
-    }
+    expandedPaths[workspaceId] ??= new Set()
     return expandedPaths[workspaceId]
   }
 
-  function toggleExpanded(workspaceId: string, path: string) {
+  function toggleExpanded(workspaceId: string, node: FileNode) {
     const set = getExpanded(workspaceId)
-    if (set.has(path)) {
-      set.delete(path)
-    } else {
-      set.add(path)
-    }
+    if (set.delete(node.path)) return
+    set.add(node.path)
+    if (node.ignored && !node.children) scan(workspaceId)
   }
 
   /** Opens a folder in the tree, with every folder above it. */
@@ -43,130 +52,141 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     const set = getExpanded(workspaceId)
     const parts = path.split('/')
     for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/'))
+    collapsed.delete(workspaceId)
+    ui.sidebarVisible = true
   }
 
-  async function scanDirectory(workspaceId: string, handle: FileSystemDirectoryHandle) {
-    const tree = getTree(workspaceId)
-    tree.scanning = true
-    tree.error = null
-    try {
-      const nodes = await scanRecursive(handle, '')
-      sortNodes(nodes)
-      tree.nodes = nodes
-      tree.lastScanned = Date.now()
-    } catch (e: any) {
-      tree.error = e.message || 'Failed to scan directory'
-    } finally {
-      tree.scanning = false
-    }
+  /** Reads a folder now, then every ten seconds. Resolves after the first scan. */
+  function start(workspaceId: string): Promise<void> {
+    if (!jobs.has(workspaceId)) jobs.set(workspaceId, { timer: 0, running: null, again: false })
+    return scan(workspaceId)
   }
 
-  async function scanRecursive(
-    dirHandle: FileSystemDirectoryHandle,
-    basePath: string
-  ): Promise<FileNode[]> {
-    const nodes: FileNode[] = []
-    for await (const entry of dirHandle.values()) {
-      const entryPath = basePath ? `${basePath}/${entry.name}` : entry.name
-      if (entry.kind === 'file') {
-        if (isMarkdownPath(entry.name)) {
-          nodes.push({
-            name: entry.name,
-            path: entryPath,
-            type: 'file',
-            handle: entry as FileSystemFileHandle,
-          })
-        }
-      } else if (entry.kind === 'directory') {
-        const children = await scanRecursive(
-          entry as FileSystemDirectoryHandle,
-          entryPath
-        )
-        if (children.length > 0) {
-          nodes.push({
-            name: entry.name,
-            path: entryPath,
-            type: 'directory',
-            children,
-          })
-        }
-      }
-    }
-    return nodes
+  function stop(workspaceId: string) {
+    clearTimeout(jobs.get(workspaceId)?.timer)
+    jobs.delete(workspaceId)
   }
 
-  function sortNodes(nodes: FileNode[]) {
-    nodes.sort((a, b) => {
-      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-    })
-    for (const node of nodes) {
-      if (node.children) sortNodes(node.children)
-    }
-  }
-
-  function countFiles(nodes: FileNode[]): number {
-    let count = 0
-    for (const node of nodes) {
-      if (node.type === 'file') count++
-      if (node.children) count += countFiles(node.children)
-    }
-    return count
-  }
-
-  function startPolling(workspaceId: string, handle: FileSystemDirectoryHandle) {
-    stopPolling(workspaceId)
-    const timer = window.setInterval(() => {
-      scanDirectory(workspaceId, handle)
-    }, 10000)
-    pollTimers.value[workspaceId] = timer
-  }
-
-  function stopPolling(workspaceId: string) {
-    if (pollTimers.value[workspaceId]) {
-      clearInterval(pollTimers.value[workspaceId])
-      delete pollTimers.value[workspaceId]
-    }
-  }
-
-  function removeTree(workspaceId: string) {
-    stopPolling(workspaceId)
+  function remove(workspaceId: string) {
+    stop(workspaceId)
     delete trees[workspaceId]
     delete expandedPaths[workspaceId]
+    collapsed.delete(workspaceId)
   }
+
+  // One scan at a time for each folder. The next is timed from the end of the last,
+  // with longer gaps for folders that take long to read.
+  function scan(workspaceId: string): Promise<void> {
+    const job = jobs.get(workspaceId)
+    if (!job) return Promise.resolve()
+    if (job.running) {
+      job.again = true
+      return job.running
+    }
+    clearTimeout(job.timer)
+    const started = performance.now()
+    job.running = (async () => {
+      do {
+        job.again = false
+        await scanOnce(workspaceId, job)
+      } while (job.again && jobs.get(workspaceId) === job)
+      job.running = null
+      if (jobs.get(workspaceId) !== job) return
+      const wait = Math.max(SCAN_EVERY, (performance.now() - started) * 10)
+      job.timer = window.setTimeout(() => { if (!document.hidden) scan(workspaceId) }, wait)
+    })()
+    return job.running
+  }
+
+  async function scanOnce(workspaceId: string, job: Job) {
+    const ws = workspaces.workspaces.find((w) => w.id === workspaceId)
+    if (!ws) return stop(workspaceId)
+    const patterns = ws.ignorePatterns
+    const expanded = getExpanded(workspaceId)
+    let nodes: FileNode[] = []
+    let error: string | null = null
+    try {
+      nodes = await scanFolder(ws.directoryHandle, {
+        isIgnored: createIgnore(patterns),
+        openIgnored: (path) => ui.showIgnoredFiles && expanded.has(path),
+      })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'NotAllowedError') {
+        stop(workspaceId)
+        workspaces.permissionLost(workspaceId)
+        return
+      }
+      error = 'This folder could not be read. It may have been moved or deleted.'
+    }
+    if (jobs.get(workspaceId) !== job) return // removed meanwhile
+    if (ws.ignorePatterns !== patterns) {
+      job.again = true // these results follow the old rules
+      return
+    }
+    const tree = getTree(workspaceId)
+    tree.error = error
+    if (error) return // keep the last good list
+    if (!sameTree(tree.nodes, nodes)) tree.nodes = markRaw(nodes)
+    tree.lastScanned = Date.now()
+  }
+
+  // New rules show at once. The scan then reads folders that are no longer ignored.
+  watch(
+    () => workspaces.workspaces.map((ws): [Workspace, string[]] => [ws, ws.ignorePatterns]),
+    (now, before) => {
+      for (const [ws, patterns] of now) {
+        const old = before.find(([w]) => w.id === ws.id)
+        if (!old || old[1] === patterns || !trees[ws.id]) continue
+        trees[ws.id].nodes = markRaw(applyIgnore(trees[ws.id].nodes, createIgnore(patterns)))
+        scan(ws.id)
+      }
+    }
+  )
+
+  // Folders that were open before may not have been read yet.
+  watch(() => ui.showIgnoredFiles, (show) => {
+    if (show) for (const id of jobs.keys()) scan(id)
+  })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    for (const [id, job] of jobs) {
+      const age = Date.now() - (trees[id]?.lastScanned ?? 0)
+      if (!job.running && age >= SCAN_EVERY) scan(id)
+    }
+  })
 
   function findNode(nodes: FileNode[], path: string): FileNode | null {
     for (const node of nodes) {
       if (node.path === path) return node
-      if (node.children) {
-        const found = findNode(node.children, path)
-        if (found) return found
-      }
+      if (node.children && path.startsWith(`${node.path}/`)) return findNode(node.children, path)
     }
     return null
   }
 
-  function flattenFiles(nodes: FileNode[]): FileNode[] {
-    const result: FileNode[] = []
-    for (const node of nodes) {
-      if (node.type === 'file') result.push(node)
-      if (node.children) result.push(...flattenFiles(node.children))
+  function visibleFiles(workspaceId: string): FileNode[] {
+    const files: FileNode[] = []
+    const collect = (nodes: FileNode[]) => {
+      for (const node of nodes) {
+        if (node.ignored) continue
+        if (node.type === 'file') files.push(node)
+        else if (node.children) collect(node.children)
+      }
     }
-    return result
+    if (trees[workspaceId]) collect(trees[workspaceId].nodes)
+    return files
   }
 
   return {
     trees,
+    collapsed,
     getTree,
     getExpanded,
     toggleExpanded,
     reveal,
-    scanDirectory,
-    countFiles,
-    startPolling,
-    stopPolling,
-    removeTree,
+    start,
+    remove,
     findNode,
-    flattenFiles,
+    visibleFiles,
   }
 })

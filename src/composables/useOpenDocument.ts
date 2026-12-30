@@ -9,11 +9,15 @@ export function useOpenDocument() {
 
   async function go(to: ReturnType<typeof fileRoute> | ReturnType<typeof urlRoute>) {
     const failure = await router.push(to)
-    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) await viewer.reload()
+    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+      viewer.jumps++
+      await viewer.reload()
+    }
   }
 
   return {
-    openFile: (workspaceId: string, path: string) => go(fileRoute(workspaceId, path)),
+    openFile: (workspaceId: string, path: string, line?: number) =>
+      go(fileRoute(workspaceId, path, undefined, line)),
     openUrl: (url: string) => go(urlRoute(url)),
   }
 }

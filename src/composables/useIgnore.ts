@@ -1,5 +1,4 @@
 import picomatch from 'picomatch'
-import { computed, type Ref, isRef } from 'vue'
 
 /** The rule that ignores exactly this file or folder. */
 export function ignoreRuleFor(path: string, type: 'file' | 'directory'): string {
@@ -23,16 +22,14 @@ export function parseIgnoreRule(input: string): string {
   return rule
 }
 
-export function useIgnore(patterns: Ref<string[]> | string[]) {
-  const matcher = computed(() => {
-    const p = isRef(patterns) ? patterns.value : patterns
-    if (p.length === 0) return () => false
-    return picomatch(p)
-  })
-
-  function isIgnored(path: string): boolean {
-    return matcher.value(path)
+/** A rule that matches a folder also covers everything in it. */
+export function createIgnore(patterns: string[]): (path: string) => boolean {
+  if (patterns.length === 0) return () => false
+  const matches = picomatch(patterns, { dot: true })
+  return (path) => {
+    for (let end = path.indexOf('/'); end !== -1; end = path.indexOf('/', end + 1)) {
+      if (matches(path.slice(0, end))) return true
+    }
+    return matches(path)
   }
-
-  return { isIgnored }
 }

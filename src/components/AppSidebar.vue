@@ -1,20 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../stores/workspaceStore'
-import { useFileTreeStore } from '../stores/fileTreeStore'
-import { useSearchStore } from '../stores/searchStore'
 import { SIDEBAR, useUiStore } from '../stores/uiStore'
-import { useFileSystem } from '../composables/useFileSystem'
+import { useAddFolder } from '../composables/useAddFolder'
 import WorkspaceItem from './WorkspaceItem.vue'
 import SearchPanel from './SearchPanel.vue'
 
-const router = useRouter()
 const workspaceStore = useWorkspaceStore()
-const fileTreeStore = useFileTreeStore()
-const searchStore = useSearchStore()
 const ui = useUiStore()
-const { pickDirectory } = useFileSystem()
+const addFolder = useAddFolder()
 
 const sidebarStyle = computed(() => ({ width: `${ui.sidebarWidth}px` }))
 
@@ -44,16 +38,6 @@ function resizeWithKeys(e: KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation() // slides use the same keys
   ui.setSidebarWidth(width)
-}
-
-async function addWorkspace() {
-  const handle = await pickDirectory()
-  if (!handle) return
-  const ws = await workspaceStore.addWorkspace(handle)
-  await fileTreeStore.scanDirectory(ws.id, handle)
-  fileTreeStore.startPolling(ws.id, handle)
-  await searchStore.buildIndex()
-  router.push(`/ws/${ws.id}`)
 }
 </script>
 
@@ -90,7 +74,7 @@ async function addWorkspace() {
     <!-- Footer -->
     <div class="p-3 border-t border-gray-200 space-y-2">
       <button
-        @click="addWorkspace"
+        @click="addFolder"
         class="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500"
       >
         <span class="text-lg leading-none">+</span>
