@@ -16,7 +16,7 @@ watch(workspaceId, (id) => viewerStore.clear(id), { immediate: true })
 
 <template>
   <div class="flex-1 flex items-center justify-center">
-    <div class="text-center text-gray-400">
+    <div class="text-center text-gray-500">
       <div class="text-4xl mb-3">📂</div>
       <p v-if="workspace" class="text-sm">
         Select a file from <strong class="text-gray-600">{{ workspace.name }}</strong> to start reading.

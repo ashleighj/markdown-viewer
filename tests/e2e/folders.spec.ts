@@ -193,7 +193,7 @@ test('search results: names first, Enter opens the first, arrows move', async ({
     'budget/z.md': '# Zed\n',
   })
   await app.search().fill('BUDGET')
-  const options = page.getByRole('option')
+  const options = app.options()
   await expect(options).toHaveCount(3)
   await expect(options.nth(0)).toContainText('budget.md')
   await expect(options.nth(1)).toContainText('budget/z.md')
@@ -224,7 +224,7 @@ test('search does not say "no results" before it has looked', async ({ app, page
   expect(seen.filter((t) => t.includes('No results'))).toEqual([])
   await app.search().press('Escape')
   await page.waitForTimeout(400)
-  await expect(page.getByRole('option')).toHaveCount(0)
+  await expect(app.options()).toHaveCount(0)
 })
 
 test('a result opens at a line of code, below images and front matter', async ({ app, page }) => {

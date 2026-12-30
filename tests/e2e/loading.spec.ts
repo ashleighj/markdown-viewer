@@ -65,7 +65,7 @@ test('the contents panel follows scrolling', async ({ app, page }) => {
   await app.open('b.md', 'File B') // the bug starts with the second file opened
   await app.open('a.md', 'One')
   await app.body().getByRole('heading', { name: 'Two' }).evaluate((h) => h.scrollIntoView())
-  await expect(page.getByRole('navigation', { name: 'Table of contents' }).locator('.text-blue-600')).toHaveText('Two')
+  await expect(page.getByRole('navigation', { name: 'Table of contents' }).locator('[aria-current]')).toHaveText('Two')
 })
 
 test('the large file warning names the new file', async ({ app, page }) => {
@@ -184,7 +184,7 @@ test('reconnecting opens the file that was asked for', async ({ app, page }) => 
 test('the contents panel tracks long sections, the end, and clicks', async ({ app, page }) => {
   await app.addFolder({ 'a.md': `${long}# Three\n\n## Four\n\nend\n`, 'big.md': big })
   await app.open('a.md', 'One')
-  const active = contents(page).locator('.text-blue-600')
+  const active = contents(page).locator('[aria-current]')
   const scrollTo = (y: number) => app.body().evaluate((el, y) => el.parentElement!.scrollTo(0, y), y)
   await expect(active).toHaveText('One')
   await scrollTo(1_500) // no heading in view

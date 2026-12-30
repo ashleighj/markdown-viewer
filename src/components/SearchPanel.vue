@@ -69,7 +69,7 @@ function snippet(text: string): string[] {
     <button
       v-if="input"
       aria-label="Clear search"
-      class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+      class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 text-xs"
       @click="clear"
     >
       ✕
@@ -99,11 +99,11 @@ function snippet(text: string): string[] {
             <template v-else>{{ piece }}</template>
           </template>
         </div>
-        <div class="text-gray-500 text-[11px]">{{ result.workspaceName }}</div>
+        <div class="text-gray-600 text-[11px]">{{ result.workspaceName }}</div>
         <div
           v-for="match in result.matches"
           :key="match.line"
-          class="text-gray-500 truncate mt-0.5 hover:text-gray-900"
+          class="text-gray-600 truncate mt-0.5 hover:text-gray-900"
           :title="`Line ${match.line}`"
           @click.stop="open(result, match.line)"
         >
@@ -115,7 +115,7 @@ function snippet(text: string): string[] {
       </div>
     </div>
 
-    <div class="text-xs text-gray-400 px-1 mt-1" aria-live="polite">
+    <div class="text-xs text-gray-500 px-1 mt-1" aria-live="polite">
       <template v-if="searchStore.searching">Searching…</template>
       <template v-else-if="searchStore.indexing && searchStore.total === 0">Reading files…</template>
       <template v-else-if="searchStore.total === 0">No results. Ignored files are not searched.</template>

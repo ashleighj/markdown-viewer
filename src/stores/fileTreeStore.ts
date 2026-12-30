@@ -47,13 +47,13 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     if (node.ignored && !node.children) scan(workspaceId)
   }
 
-  /** Opens a folder in the tree, with every folder above it. */
-  function reveal(workspaceId: string, path: string) {
+  /** Opens every folder above a file or folder, and a folder itself. */
+  function openTo(workspaceId: string, path: string) {
     const set = getExpanded(workspaceId)
     const parts = path.split('/')
+    if (findNode(getTree(workspaceId).nodes, path)?.type === 'file') parts.pop()
     for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/'))
     collapsed.delete(workspaceId)
-    ui.sidebarVisible = true
   }
 
   /** Reads a folder now, then every ten seconds. Resolves after the first scan. */
@@ -183,7 +183,7 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     getTree,
     getExpanded,
     toggleExpanded,
-    reveal,
+    openTo,
     start,
     remove,
     findNode,

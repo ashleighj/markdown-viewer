@@ -21,12 +21,12 @@ const hasEntries = computed(() => entries.value.length > 0)
 <template>
   <aside
     v-if="ui.tocVisible && hasEntries"
-    class="w-52 shrink-0 border-l border-gray-200 bg-white overflow-y-auto thin-scrollbar"
+    class="print:hidden w-52 shrink-0 border-l border-gray-200 bg-white overflow-y-auto thin-scrollbar"
     role="navigation"
     aria-label="Table of contents"
   >
     <div class="p-4">
-      <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
+      <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
         On this page
       </h3>
       <ul class="space-y-1">
@@ -37,9 +37,10 @@ const hasEntries = computed(() => entries.value.length > 0)
         >
           <button
             @click="scrollTo(entry.id)"
+            :aria-current="activeId === entry.id ? 'location' : undefined"
             class="w-full text-left text-sm py-0.5 truncate transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
             :class="activeId === entry.id
-              ? 'text-blue-600 font-medium'
+              ? 'text-link font-medium'
               : 'text-gray-500 hover:text-gray-800'"
           >
             {{ entry.text }}

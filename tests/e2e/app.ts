@@ -26,6 +26,7 @@ export class App {
   readonly tree = (name: string) =>
     this.page.getByRole('treeitem').filter({ has: this.page.getByText(name, { exact: true }) })
   readonly search = () => this.page.locator('[data-search-input]')
+  readonly options = () => this.page.getByRole('listbox', { name: 'Search results' }).getByRole('option')
   readonly results = () => this.page.locator('aside mark')
 
   async start() {

@@ -14,7 +14,7 @@ const contentEl = computed(() => renderer.value?.contentEl ?? null)
 const isMarp = computed(() => isMarpDocument(viewer.content))
 const sizeInKb = computed(() => (viewer.size / 1024).toFixed(0))
 
-const buttonClass = 'px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
+const buttonClass = 'px-4 py-2 text-sm bg-blue-600 text-on-accent rounded hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
 </script>
 
 <template>
@@ -30,11 +30,14 @@ const buttonClass = 'px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-b
         This file has been moved or deleted. You are seeing the last version.
       </p>
 
-      <div class="flex-1" :class="isMarp ? 'overflow-hidden p-4' : 'overflow-y-auto p-6'">
+      <div
+        class="flex-1 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+        :tabindex="isMarp ? undefined : 0"
+        :class="isMarp ? 'overflow-hidden p-4' : 'overflow-y-auto p-6'">
         <MarkdownRenderer v-if="viewer.status === 'ready'" :key="viewer.loadId" ref="renderer" />
 
         <div v-else class="flex items-center justify-center h-full">
-          <div v-if="viewer.status === 'loading'" class="text-gray-400 animate-pulse">Loading…</div>
+          <div v-if="viewer.status === 'loading'" class="text-gray-500 animate-pulse">Loading…</div>
 
           <div v-else class="text-center max-w-md space-y-3 text-sm text-gray-600">
             <template v-if="viewer.status === 'too-large'">
@@ -54,7 +57,7 @@ const buttonClass = 'px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-b
 
             <template v-else-if="viewer.status === 'error'">
               <p>{{ viewer.error }}</p>
-              <p v-if="viewer.sourceUrl" class="text-xs text-gray-400 break-all">{{ viewer.sourceUrl }}</p>
+              <p v-if="viewer.sourceUrl" class="text-xs text-gray-500 break-all">{{ viewer.sourceUrl }}</p>
             </template>
           </div>
         </div>

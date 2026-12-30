@@ -8,7 +8,7 @@ useViewerStore().clear()
   <div class="flex-1 flex items-center justify-center text-center">
     <div>
       <h1 class="text-lg font-semibold text-gray-800 mb-2">Page not found</h1>
-      <router-link to="/" class="text-sm text-blue-600 hover:underline">Go to Home</router-link>
+      <router-link to="/" class="text-sm text-link hover:underline">Go to Home</router-link>
     </div>
   </div>
 </template>

@@ -7,6 +7,7 @@ import type { FileNode } from '../types'
 import { createIgnore } from './useIgnore'
 import { decode, fileRoute, isExternal, isMarkdownPath, resolveLocalPath, urlRoute } from './paths'
 import { useFileSystem } from './useFileSystem'
+import { useReveal } from './useReveal'
 import type { ImageResult, LinkTarget } from './useDocumentParts'
 
 /** Works out where links and images in the open document lead. */
@@ -17,6 +18,7 @@ export function useDocumentLinks() {
   const trees = useFileTreeStore()
   const ui = useUiStore()
   const { loadImage } = useFileSystem()
+  const reveal = useReveal()
 
   const appLink = (to: ReturnType<typeof fileRoute> | ReturnType<typeof urlRoute>) =>
     router.resolve(to).href
@@ -60,7 +62,7 @@ export function useDocumentLinks() {
     if (children) {
       const index = findIndex(children)
       if (index) return { href: appLink(fileRoute(workspaceId, index.path, section)) }
-      return { title: 'Show this folder in the sidebar', action: () => trees.reveal(workspaceId, path) }
+      return { title: 'Show this folder in the sidebar', action: () => reveal(workspaceId, path) }
     }
 
     // Ignored folders are not scanned, so nothing is known about the files in them.

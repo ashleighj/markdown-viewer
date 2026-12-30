@@ -106,7 +106,7 @@ const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenEle
 
 function onKeydown(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
-  if (ui.showOpenUrlDialog || ui.showShortcutOverlay || ui.ignoreSettingsFor) return
+  if (ui.dialogOpen) return
   // Keys belong to whatever has focus, such as the tree, unless that is the deck.
   const target = e.target as HTMLElement
   if (target !== document.body && !deckEl.value?.contains(target)) return
@@ -168,7 +168,7 @@ onUnmounted(() => {
       />
     </div>
 
-    <div v-if="total > 0" class="marp-controls">
+    <div v-if="total > 0" class="marp-controls print:hidden">
       <button class="marp-btn" :disabled="current === 0" aria-label="Previous slide" @click="goTo(current - 1)">
         ‹
       </button>
@@ -215,7 +215,7 @@ onUnmounted(() => {
   overflow: hidden;
   /* Keeps position: fixed in a deck from covering the app. */
   contain: layout paint;
-  background: white;
+  background: #fff; /* decks have their own colours, whatever the app's theme */
 }
 .is-fullscreen .marp-slide-wrapper {
   box-shadow: none;
@@ -227,8 +227,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
-  background: white;
-  border: 1px solid #e5e7eb;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
   border-radius: 9999px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
 }
@@ -248,7 +248,7 @@ onUnmounted(() => {
 .marp-btn {
   background: transparent;
   border: none;
-  color: #1f2937;
+  color: var(--color-gray-800);
   font-size: 1.25rem;
   line-height: 1;
   width: 2rem;
@@ -260,7 +260,7 @@ onUnmounted(() => {
   justify-content: center;
 }
 .marp-btn:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: var(--color-gray-100);
 }
 .marp-btn:disabled {
   opacity: 0.3;
@@ -270,7 +270,7 @@ onUnmounted(() => {
 .marp-counter {
   font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
-  color: #4b5563;
+  color: var(--color-gray-600);
   min-width: 4rem;
   text-align: center;
 }

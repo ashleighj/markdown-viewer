@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useUiStore } from '../stores/uiStore'
 import { useConnect } from '../composables/useConnect'
+import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import type { Workspace } from '../types'
 import FileTreeNode from './FileTreeNode.vue'
 
@@ -18,25 +19,25 @@ const connected = computed(() => workspaceStore.permissions[props.workspace.id] 
 const editing = ref(false)
 const editName = ref('')
 const renameInput = ref<HTMLInputElement | null>(null)
-const showContextMenu = ref(false)
-const contextMenuPos = ref({ x: 0, y: 0 })
+const menu = ref<{ x: number; y: number } | null>(null)
 
 const tree = computed(() => fileTreeStore.getTree(props.workspace.id))
 const fileCount = computed(() => tree.value.nodes.reduce((sum, n) => sum + n.count, 0))
 const firstScan = computed(() => tree.value.lastScanned === null && !tree.value.error)
 
-function toggleExpanded() {
+// The whole row reconnects, so that it works from the keyboard like the rest of the tree.
+function activate() {
+  if (editing.value) return
+  if (!connected.value) return connect(props.workspace, { ask: true })
   const { collapsed } = fileTreeStore
   if (!collapsed.delete(props.workspace.id)) collapsed.add(props.workspace.id)
 }
 
-const reconnect = () => connect(props.workspace, { ask: true })
-
 async function startRename() {
   editName.value = props.workspace.name
   editing.value = true
-  showContextMenu.value = false
   await nextTick()
+  renameInput.value?.focus()
   renameInput.value?.select()
 }
 
@@ -53,45 +54,35 @@ async function finishRename() {
   }
 }
 
-function openIgnoreSettings() {
-  ui.ignoreSettingsFor = props.workspace.id
-  showContextMenu.value = false
-}
-
-async function remove() {
-  showContextMenu.value = false
-  const { id } = props.workspace
-  await workspaceStore.removeWorkspace(id)
-  fileTreeStore.remove(id)
-}
-
-function onContextMenu(e: MouseEvent) {
-  e.preventDefault()
-  contextMenuPos.value = { x: e.clientX, y: e.clientY }
-  showContextMenu.value = true
-}
-
-function closeContextMenu() {
-  showContextMenu.value = false
-}
+const menuItems: MenuItem[] = [
+  { label: 'Rename', run: startRename },
+  { label: 'Ignore rules…', run: () => { ui.ignoreSettingsFor = props.workspace.id } },
+  { label: 'Remove', run: () => { ui.removing = props.workspace.id }, danger: true },
+]
 </script>
 
 <template>
-  <div class="select-none" @click.self="closeContextMenu">
+  <div class="select-none">
     <!-- Workspace header -->
     <div
-      class="flex items-center gap-1 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer"
-      @click="toggleExpanded"
-      @contextmenu="onContextMenu"
+      class="flex items-center gap-1 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+      :data-item="`${workspace.id}/`"
+      role="treeitem"
+      aria-level="1"
+      tabindex="-1"
+      :aria-expanded="connected ? expanded : undefined"
+      @click="activate"
+      @contextmenu.prevent="menu = { x: $event.clientX, y: $event.clientY }"
     >
-      <span class="text-xs text-gray-400 w-4 text-center">{{ expanded ? '▼' : '▶' }}</span>
+      <span class="text-xs text-gray-500 w-4 text-center" aria-hidden="true">{{ expanded && connected ? '▼' : '▶' }}</span>
 
       <template v-if="editing">
         <input
           v-model="editName"
-          @keyup.enter="finishRename"
+          @keydown.enter="finishRename"
           @blur="finishRename"
           @keydown.escape.stop="editing = false"
+          aria-label="Folder name"
           @click.stop
           class="flex-1 px-1 py-0 text-sm border border-blue-400 rounded outline-none"
           ref="renameInput"
@@ -101,25 +92,15 @@ function closeContextMenu() {
         <span class="flex-1 truncate">{{ workspace.name }}</span>
       </template>
 
-      <span v-if="connected && !firstScan" class="text-xs text-gray-400">{{ fileCount }}</span>
-      <span v-if="connected && firstScan" class="text-xs text-gray-400 animate-pulse">...</span>
-      <span v-if="!connected" class="text-xs text-red-400">disconnected</span>
-    </div>
-
-    <!-- Disconnected state -->
-    <div v-if="!connected" class="px-6 py-2">
-      <button
-        @click="reconnect"
-        class="text-xs text-blue-600 hover:underline focus-visible:outline-2 focus-visible:outline-blue-500"
-      >
-        Reconnect
-      </button>
+      <span v-if="connected && !firstScan" class="text-xs text-gray-500">{{ fileCount }}</span>
+      <span v-if="connected && firstScan" class="text-xs text-gray-500 animate-pulse">...</span>
+      <span v-if="!connected" class="text-xs font-normal text-link">Reconnect</span>
     </div>
 
     <!-- File tree -->
-    <div v-if="expanded && connected" class="pb-1">
-      <div v-if="tree.error" class="px-6 py-1 text-xs text-red-500">{{ tree.error }}</div>
-      <div v-else-if="fileCount === 0 && !firstScan" class="px-6 py-2 text-xs text-gray-400">
+    <div v-if="expanded && connected" class="pb-1" role="group" :aria-label="workspace.name">
+      <div v-if="tree.error" class="px-6 py-1 text-xs text-red-600">{{ tree.error }}</div>
+      <div v-else-if="fileCount === 0 && !firstScan" class="px-6 py-2 text-xs text-gray-500">
         No markdown files found
       </div>
       <FileTreeNode
@@ -131,42 +112,6 @@ function closeContextMenu() {
       />
     </div>
 
-    <!-- Context menu -->
-    <Teleport to="body">
-      <div
-        v-if="showContextMenu"
-        class="fixed inset-0 z-50"
-        @click="closeContextMenu"
-        @contextmenu.prevent="closeContextMenu"
-      >
-        <div
-          class="absolute bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[140px] z-50"
-          :style="{ left: `${contextMenuPos.x}px`, top: `${contextMenuPos.y}px` }"
-          role="menu"
-        >
-          <button
-            @click="startRename"
-            class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
-            role="menuitem"
-          >
-            Rename
-          </button>
-          <button
-            @click="openIgnoreSettings"
-            class="w-full px-3 py-1.5 text-sm text-left hover:bg-gray-100"
-            role="menuitem"
-          >
-            Ignore rules…
-          </button>
-          <button
-            @click="remove"
-            class="w-full px-3 py-1.5 text-sm text-left text-red-600 hover:bg-gray-100"
-            role="menuitem"
-          >
-            Remove
-          </button>
-        </div>
-      </div>
-    </Teleport>
+    <ContextMenu v-if="menu" v-bind="menu" :items="menuItems" @close="menu = null" />
   </div>
 </template>

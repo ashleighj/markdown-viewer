@@ -9,6 +9,7 @@ import {
   type DocumentOptions,
 } from './useDocumentParts'
 import { sanitizeMarkdown } from './sanitize'
+import { useTheme } from './useTheme'
 
 const md = new MarkdownIt({ html: true, linkify: true, typographer: false })
 
@@ -41,7 +42,7 @@ md.core.ruler.after('inline', 'task-list-boxes', (state) => {
   for (const token of state.tokens) {
     if (token.type !== 'inline' || token.meta?.checked === undefined) continue
     const box = new state.Token('html_inline', '', 0)
-    box.content = `<input type="checkbox"${token.meta.checked ? ' checked' : ''}> `
+    box.content = `<input type="checkbox" ${token.meta.checked ? 'aria-label="Done" checked' : 'aria-label="Not done"'}> `
     token.children!.unshift(box)
   }
 })
@@ -94,11 +95,11 @@ function addIds(root: DocumentFragment) {
 
 let diagramCount = 0
 
-async function drawDiagram(source: string): Promise<{ svg: string } | { problem: string }> {
+async function drawDiagram(source: string, dark: boolean): Promise<{ svg: string } | { problem: string }> {
   const { default: mermaid } = await import('mermaid')
   mermaid.initialize({
     startOnLoad: false,
-    theme: 'default',
+    theme: dark ? 'dark' : 'default',
     securityLevel: 'strict',
     suppressErrorRendering: true,
   })
@@ -115,7 +116,7 @@ async function drawDiagram(source: string): Promise<{ svg: string } | { problem:
 async function highlight(code: string, lang: string): Promise<string | null> {
   const { bundledLanguages, codeToHtml } = await import('shiki')
   if (!Object.hasOwn(bundledLanguages, lang)) return null
-  return codeToHtml(code, { lang, theme: 'github-light' })
+  return codeToHtml(code, { lang, themes: { light: 'github-light', dark: 'github-dark-default' } })
 }
 
 /** Turns HTML made by Shiki or Mermaid into an element. Not for document content. */
@@ -136,6 +137,7 @@ export function useMarkdown(
   target: Ref<HTMLElement | null>,
   options: DocumentOptions
 ) {
+  const { isDark } = useTheme()
   const version = ref(0)
   const settled = ref(false) // images and diagrams have their final size
   const { setLinks, loadImages, actionFor } = useDocumentParts(options)
@@ -150,7 +152,7 @@ export function useMarkdown(
       const text = code.textContent!.replace(/\n$/, '')
 
       if (lang === 'mermaid') {
-        const drawing = await drawDiagram(text)
+        const drawing = await drawDiagram(text, isDark.value)
         if (isStale()) return
         if ('svg' in drawing) {
           const figure = document.createElement('div')
@@ -212,7 +214,8 @@ export function useMarkdown(
     if (!isStale()) settled.value = true
   }
 
-  watch([source, target], render, { immediate: true, flush: 'post' })
+  // Diagrams have their colours built in, so draw them again for another theme.
+  watch([source, target, isDark], render, { immediate: true, flush: 'post' })
 
   onUnmounted(() => {
     latest++
