@@ -10,6 +10,7 @@ interface MockResponse {
   body: string
   delay?: number
   contentType?: string
+  status?: number
 }
 
 export class App {
@@ -36,7 +37,7 @@ export class App {
       if (mock.delay) await new Promise((done) => setTimeout(done, mock.delay))
       await route
         .fulfill({
-          status: 200,
+          status: mock.status ?? 200,
           headers: { 'access-control-allow-origin': '*' },
           contentType: mock.contentType ?? 'text/plain',
           body: mock.body,

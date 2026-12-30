@@ -36,7 +36,8 @@ function scrollToSection() {
   if (section.value) findSection(contentEl.value, section.value)?.scrollIntoView()
 }
 
-watch(version, scrollToSection)
+// Only when the document opens. A later change on disk must not move the page.
+watch(version, scrollToSection, { once: true })
 watch(section, async (now) => {
   await nextTick()
   if (now) scrollToSection()

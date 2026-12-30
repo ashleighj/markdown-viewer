@@ -108,6 +108,13 @@ function trustedElement(html: string): Element {
   return template.content.firstElementChild!
 }
 
+/** Loads an image ahead of time, so its height is known as soon as it is shown. */
+function decodeImage(url: string): Promise<void> {
+  const image = new Image()
+  image.src = url
+  return image.decode()
+}
+
 function message(className: string, text: string): HTMLElement {
   const el = document.createElement('span')
   el.className = className
@@ -117,8 +124,9 @@ function message(className: string, text: string): HTMLElement {
 
 /**
  * Renders markdown into `target`. Text appears at once; code colours, images and
- * diagrams are filled in as they become ready. `version` goes up after each change
- * of content.
+ * diagrams are filled in as they become ready. If the source changes later, the new
+ * version is finished first and then swapped in, keeping the scroll position.
+ * `version` goes up after each change of content.
  */
 export function useMarkdown(
   source: Ref<string>,
@@ -128,11 +136,10 @@ export function useMarkdown(
   const version = ref(0)
   const actions = new WeakMap<Element, () => void>()
   let latest = 0
-  let blobUrls: string[] = []
+  let shownUrls: string[] = [] // blob: addresses in use by the page
 
-  function releaseImages() {
-    for (const url of blobUrls) URL.revokeObjectURL(url)
-    blobUrls = []
+  function release(urls: string[]) {
+    for (const url of urls.splice(0)) URL.revokeObjectURL(url)
   }
 
   function setLinks(root: DocumentFragment) {
@@ -159,7 +166,7 @@ export function useMarkdown(
     }
   }
 
-  async function loadImages(root: DocumentFragment, isStale: () => boolean) {
+  async function loadImages(root: DocumentFragment, urls: string[], isStale: () => boolean) {
     // Take the addresses away before the images join the page, so the browser never
     // asks this app's own server for them.
     const waiting: (() => Promise<void>)[] = []
@@ -168,7 +175,7 @@ export function useMarkdown(
       const image = await options.resolveImage(src)
       if ('url' in image && image.url.startsWith('blob:')) {
         if (isStale()) URL.revokeObjectURL(image.url)
-        else blobUrls.push(image.url)
+        else urls.push(image.url)
       }
       return image
     }
@@ -232,10 +239,10 @@ export function useMarkdown(
   async function render() {
     const run = ++latest
     const isStale = () => run !== latest
-    releaseImages()
 
     const el = target.value
     if (!el) {
+      release(shownUrls)
       version.value++
       return
     }
@@ -245,18 +252,30 @@ export function useMarkdown(
     addIds(fragment)
     setLinks(fragment)
     const blocks = [...fragment.querySelectorAll<HTMLElement>('pre > code')]
-    const images = loadImages(fragment, isStale)
-    el.replaceChildren(fragment)
-    version.value++
+    const urls: string[] = []
+    const finished = Promise.all([loadImages(fragment, urls, isStale), finishCode(blocks, isStale)])
 
-    await Promise.all([images, finishCode(blocks, isStale)])
+    if (el.hasChildNodes()) {
+      await finished
+      await Promise.allSettled(urls.map(decodeImage))
+      if (isStale()) return release(urls)
+    }
+
+    const scroller = el.parentElement
+    const top = scroller?.scrollTop ?? 0
+    el.replaceChildren(fragment)
+    if (scroller) scroller.scrollTop = top
+    release(shownUrls)
+    shownUrls = urls
+    version.value++
+    await finished
   }
 
   watch([source, target], render, { immediate: true, flush: 'post' })
 
   onUnmounted(() => {
     latest++
-    releaseImages()
+    release(shownUrls)
   })
 
   return { version, actionFor: (el: Element) => actions.get(el) }

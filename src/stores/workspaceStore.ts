@@ -7,10 +7,11 @@ const WS_PREFIX = 'workspace:'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const workspaces = ref<Workspace[]>([])
-  const loading = ref(false)
+  const loaded = ref(false)
+  // Whether each folder can be read. Missing until it has been checked.
+  const permissions = ref<Record<string, 'granted' | 'needed'>>({})
 
   async function loadWorkspaces() {
-    loading.value = true
     try {
       const allKeys = await keys()
       const wsKeys = allKeys.filter(k => typeof k === 'string' && k.startsWith(WS_PREFIX))
@@ -22,7 +23,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       loaded.sort((a, b) => a.addedAt.localeCompare(b.addedAt))
       workspaces.value = loaded
     } finally {
-      loading.value = false
+      loaded.value = true
     }
   }
 
@@ -59,25 +60,36 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const renameWorkspace = (id: string, name: string) => update(id, { name })
   const updateIgnorePatterns = (id: string, ignorePatterns: string[]) => update(id, { ignorePatterns })
 
-  async function verifyPermission(ws: Workspace): Promise<boolean> {
+  /** Chrome only shows its permission prompt after a click, so only ask from one. */
+  async function checkPermission(ws: Workspace, ask = false): Promise<boolean> {
+    let answer: PermissionState = 'prompt'
     try {
-      const perm = await ws.directoryHandle.queryPermission({ mode: 'read' })
-      if (perm === 'granted') return true
-      const request = await ws.directoryHandle.requestPermission({ mode: 'read' })
-      return request === 'granted'
+      answer = await ws.directoryHandle.queryPermission({ mode: 'read' })
+      if (answer !== 'granted' && ask) {
+        answer = await ws.directoryHandle.requestPermission({ mode: 'read' })
+      }
     } catch {
-      return false
+      // treat it as not granted
     }
+    const granted = answer === 'granted'
+    permissions.value[ws.id] = granted ? 'granted' : 'needed'
+    return granted
+  }
+
+  function permissionLost(id: string) {
+    permissions.value[id] = 'needed'
   }
 
   return {
     workspaces,
-    loading,
+    loaded,
+    permissions,
     loadWorkspaces,
     addWorkspace,
     removeWorkspace,
     renameWorkspace,
     updateIgnorePatterns,
-    verifyPermission,
+    checkPermission,
+    permissionLost,
   }
 })

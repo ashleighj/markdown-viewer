@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
 import { useUiStore } from '../stores/uiStore'
+import { useOpenDocument } from '../composables/useOpenDocument'
 
-const router = useRouter()
+const { openUrl } = useOpenDocument()
 const ui = useUiStore()
 const input = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
@@ -23,7 +23,7 @@ function submit() {
   const url = input.value.trim()
   if (!url) return
   ui.showOpenUrlDialog = false
-  router.push({ name: 'url', query: { u: url } })
+  openUrl(url)
 }
 
 function close() {

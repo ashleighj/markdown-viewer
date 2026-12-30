@@ -5,10 +5,12 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useSearchStore } from '../stores/searchStore'
 import { useRecentUrlsStore } from '../stores/recentUrlsStore'
+import { useOpenDocument } from '../composables/useOpenDocument'
 import { useViewerStore } from '../stores/viewerStore'
 import { useFileSystem } from '../composables/useFileSystem'
 
 const router = useRouter()
+const openDocument = useOpenDocument()
 const workspaceStore = useWorkspaceStore()
 const fileTreeStore = useFileTreeStore()
 const searchStore = useSearchStore()
@@ -17,7 +19,7 @@ const { pickDirectory, isSupported } = useFileSystem()
 
 const urlInput = ref('')
 
-useViewerStore().clearContent()
+useViewerStore().clear()
 
 onMounted(async () => {
   await recentUrls.load()
@@ -35,12 +37,7 @@ async function addFolder() {
 
 function openUrl() {
   const url = urlInput.value.trim()
-  if (!url) return
-  router.push({ name: 'url', query: { u: url } })
-}
-
-function openRecent(url: string) {
-  router.push({ name: 'url', query: { u: url } })
+  if (url) openDocument.openUrl(url)
 }
 
 function displayHost(url: string): string {
@@ -105,7 +102,7 @@ function displayHost(url: string): string {
         <ul class="space-y-1">
           <li v-for="u in recentUrls.urls" :key="u.url">
             <button
-              @click="openRecent(u.url)"
+              @click="openDocument.openUrl(u.url)"
               class="w-full text-left flex items-baseline gap-2 px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50 rounded group"
             >
               <span class="text-xs text-gray-400 shrink-0">{{ displayHost(u.url) }}</span>

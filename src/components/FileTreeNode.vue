@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useViewerStore } from '../stores/viewerStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useUiStore } from '../stores/uiStore'
-import { fileRoute } from '../composables/paths'
+import { useOpenDocument } from '../composables/useOpenDocument'
 import { ignoreRuleFor, useIgnore } from '../composables/useIgnore'
 import type { FileNode } from '../types'
 
@@ -16,7 +15,7 @@ const props = defineProps<{
   ignorePatterns: string[]
 }>()
 
-const router = useRouter()
+const { openFile } = useOpenDocument()
 const fileTreeStore = useFileTreeStore()
 const viewerStore = useViewerStore()
 const workspaceStore = useWorkspaceStore()
@@ -48,11 +47,9 @@ function toggle() {
   }
 }
 
-async function openFile() {
-  if (props.node.type !== 'file' || !props.node.handle) return
-  viewerStore.activeWorkspaceId = props.workspaceId
-  await viewerStore.openFile(props.node.handle, props.node.path)
-  router.push(fileRoute(props.workspaceId, props.node.path))
+function activate() {
+  if (props.node.type === 'file') openFile(props.workspaceId, props.node.path)
+  else toggle()
 }
 
 function onContextMenu(e: MouseEvent) {
@@ -89,8 +86,7 @@ function openIgnoreSettings() {
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter') {
-    if (props.node.type === 'file') openFile()
-    else toggle()
+    activate()
   } else if (e.key === 'ArrowRight' && props.node.type === 'directory' && !expanded.value) {
     toggle()
   } else if (e.key === 'ArrowLeft' && props.node.type === 'directory' && expanded.value) {
@@ -109,7 +105,7 @@ function handleKeydown(e: KeyboardEvent) {
         'text-gray-400 opacity-60': ignored,
       }"
       :style="{ paddingLeft: `${depth * 16 + 8}px` }"
-      @click="node.type === 'file' ? openFile() : toggle()"
+      @click="activate"
       @contextmenu="onContextMenu"
       @keydown="handleKeydown"
       tabindex="0"

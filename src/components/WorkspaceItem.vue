@@ -2,8 +2,8 @@
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFileTreeStore } from '../stores/fileTreeStore'
-import { useSearchStore } from '../stores/searchStore'
 import { useUiStore } from '../stores/uiStore'
+import { useConnect } from '../composables/useConnect'
 import type { Workspace } from '../types'
 import FileTreeNode from './FileTreeNode.vue'
 
@@ -11,10 +11,10 @@ const props = defineProps<{ workspace: Workspace }>()
 
 const workspaceStore = useWorkspaceStore()
 const fileTreeStore = useFileTreeStore()
-const searchStore = useSearchStore()
+const connect = useConnect()
 const ui = useUiStore()
 const expanded = ref(true)
-const connected = ref(true)
+const connected = computed(() => workspaceStore.permissions[props.workspace.id] !== 'needed')
 const editing = ref(false)
 const editName = ref('')
 const renameInput = ref<HTMLInputElement | null>(null)
@@ -24,25 +24,9 @@ const contextMenuPos = ref({ x: 0, y: 0 })
 const tree = computed(() => fileTreeStore.getTree(props.workspace.id))
 const fileCount = computed(() => fileTreeStore.countFiles(tree.value.nodes))
 
-onMounted(async () => {
-  const ok = await workspaceStore.verifyPermission(props.workspace)
-  connected.value = ok
-  if (ok) {
-    await fileTreeStore.scanDirectory(props.workspace.id, props.workspace.directoryHandle)
-    fileTreeStore.startPolling(props.workspace.id, props.workspace.directoryHandle)
-    await searchStore.buildIndex()
-  }
-})
+onMounted(() => connect(props.workspace))
 
-async function reconnect() {
-  const ok = await workspaceStore.verifyPermission(props.workspace)
-  connected.value = ok
-  if (ok) {
-    await fileTreeStore.scanDirectory(props.workspace.id, props.workspace.directoryHandle)
-    fileTreeStore.startPolling(props.workspace.id, props.workspace.directoryHandle)
-    await searchStore.buildIndex()
-  }
-}
+const reconnect = () => connect(props.workspace, { ask: true })
 
 async function startRename() {
   editName.value = props.workspace.name

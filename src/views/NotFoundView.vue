@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useViewerStore } from '../stores/viewerStore'
 
-useViewerStore().clearContent()
+useViewerStore().clear()
 </script>
 
 <template>

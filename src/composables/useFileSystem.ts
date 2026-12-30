@@ -37,5 +37,5 @@ export function useFileSystem() {
     return { url: URL.createObjectURL(file) }
   }
 
-  return { isSupported, pickDirectory, loadImage }
+  return { isSupported, pickDirectory, getFile, loadImage }
 }

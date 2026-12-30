@@ -40,7 +40,7 @@ const segments = computed<Segment[]>(() => {
 </script>
 
 <template>
-  <nav v-if="segments.length > 0" class="px-6 py-2 text-sm text-gray-500 border-b border-gray-200 bg-white">
+  <nav v-if="segments.length > 0" class="flex items-start justify-between gap-4 px-6 py-2 text-sm text-gray-500 border-b border-gray-200 bg-white">
     <ol class="flex items-center gap-1 flex-wrap">
       <li v-for="(seg, i) in segments" :key="i" class="flex items-center gap-1">
         <span v-if="i > 0" class="text-gray-300">/</span>
@@ -54,5 +54,13 @@ const segments = computed<Segment[]>(() => {
         <span v-else :class="i === segments.length - 1 ? 'text-gray-800 font-medium break-all' : ''">{{ seg.label }}</span>
       </li>
     </ol>
+    <button
+      v-if="viewerStore.sourceUrl && viewerStore.status === 'ready'"
+      :disabled="viewerStore.refreshing"
+      class="shrink-0 hover:text-blue-600 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500"
+      @click="viewerStore.refreshUrl()"
+    >
+      {{ viewerStore.refreshing ? 'Refreshing…' : 'Refresh' }}
+    </button>
   </nav>
 </template>

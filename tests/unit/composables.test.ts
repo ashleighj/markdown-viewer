@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isMarpDocument } from '../../src/composables/marpDetect'
 import { ignoreRuleFor, parseIgnoreRule, useIgnore } from '../../src/composables/useIgnore'
-import { useUrlFetch } from '../../src/composables/useUrlFetch'
+import { normalize } from '../../src/composables/useUrlFetch'
 
 describe('isMarpDocument', () => {
   it('needs marp: true in the front matter', () => {
@@ -13,8 +13,6 @@ describe('isMarpDocument', () => {
 })
 
 describe('URL normalising', () => {
-  const { normalize } = useUrlFetch()
-
   it.each([
     ['https://github.com/o/r/blob/main/docs/a.md', 'https://raw.githubusercontent.com/o/r/main/docs/a.md'],
     ['https://github.com/o/r/raw/main/a.md', 'https://raw.githubusercontent.com/o/r/main/a.md'],

@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useSearchStore } from '../stores/searchStore'
-import { useViewerStore } from '../stores/viewerStore'
-import { fileRoute } from '../composables/paths'
+import { useOpenDocument } from '../composables/useOpenDocument'
 
-const router = useRouter()
+const { openFile } = useOpenDocument()
 const searchStore = useSearchStore()
-const viewerStore = useViewerStore()
 const input = ref('')
 const selectedIndex = ref(-1)
 
@@ -46,8 +43,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function openResult(workspaceId: string, filePath: string) {
-  viewerStore.activeWorkspaceId = workspaceId
-  router.push(fileRoute(workspaceId, filePath))
+  openFile(workspaceId, filePath)
   clear()
 }
 
