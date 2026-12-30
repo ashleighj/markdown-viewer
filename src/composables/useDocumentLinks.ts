@@ -7,7 +7,7 @@ import type { FileNode } from '../types'
 import { createIgnore } from './useIgnore'
 import { decode, fileRoute, isExternal, isMarkdownPath, resolveLocalPath, urlRoute } from './paths'
 import { useFileSystem } from './useFileSystem'
-import type { ImageResult, LinkTarget } from './useMarkdown'
+import type { ImageResult, LinkTarget } from './useDocumentParts'
 
 /** Works out where links and images in the open document lead. */
 export function useDocumentLinks() {

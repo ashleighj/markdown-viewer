@@ -1,126 +1,182 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useUiStore } from '../stores/uiStore'
 import { useViewerStore } from '../stores/viewerStore'
-import { useMarp } from '../composables/useMarp'
+import { useDeck } from '../composables/useDeck'
 import { useDocumentLinks } from '../composables/useDocumentLinks'
+import { fitText } from '../composables/fitText'
 
+const route = useRoute()
+const router = useRouter()
+const ui = useUiStore()
 const viewerStore = useViewerStore()
-const { resolveImage } = useDocumentLinks()
+const { deck, actionFor } = useDeck(computed(() => viewerStore.content), useDocumentLinks())
 
-const { slides, css } = useMarp(
-  computed(() => viewerStore.content),
-  {
-    async resolveImageUrl(src: string) {
-      const image = await resolveImage(src)
-      return 'url' in image ? image.url : null
-    },
-  },
-)
-
-const current = ref(0)
-const isFullscreen = ref(false)
 const deckEl = ref<HTMLElement | null>(null)
+const slideEl = ref<HTMLElement | null>(null)
+const isFullscreen = ref(false)
+const wanted = ref(0) // from 0; may be past the end until the deck is ready
 
-watch(
-  () => viewerStore.activeFilePath,
-  () => {
-    current.value = 0
-  },
-)
-
-watch(slides, (s) => {
-  if (current.value >= s.length) current.value = Math.max(0, s.length - 1)
+const total = computed(() => deck.value?.slides.length ?? 0)
+const current = computed(() => Math.max(0, Math.min(total.value - 1, wanted.value)))
+const ratio = computed(() => {
+  const box = deck.value?.slides[current.value]?.viewBox.baseVal
+  return box?.height ? box.width / box.height : 16 / 9
 })
 
-const total = computed(() => slides.value.length)
+// The address keeps the slide, so a reload or a shared link opens it again.
+// It can name a slide, a "#3" link inside a deck, or a line found by search.
+let written = ''
+let timer = 0
 
-function next() {
-  if (current.value < total.value - 1) current.value++
+function readAddress() {
+  const { slide, section, line } = route.query
+  if (slide && slide === written) return // our own change
+  if (line) {
+    const starts = deck.value?.startLines ?? []
+    wanted.value = Math.max(0, starts.filter((start) => start < Number(line)).length - 1)
+  } else {
+    wanted.value = Math.max(0, (Number(slide ?? section) || 1) - 1)
+  }
 }
-function prev() {
-  if (current.value > 0) current.value--
+
+function goTo(index: number) {
+  wanted.value = Math.max(0, Math.min(total.value - 1, index))
+  clearTimeout(timer)
+  timer = window.setTimeout(() => {
+    const { line: _line, section: _section, ...query } = route.query
+    written = String(current.value + 1)
+    router.replace({ query: { ...query, slide: written } }) // no extra Back step
+  }, 150)
 }
-function goto(i: number) {
-  current.value = Math.max(0, Math.min(total.value - 1, i))
+
+// Leaving for another document: do not write this deck's slide into its address.
+watch(() => [route.path, route.query.u], () => clearTimeout(timer), { flush: 'sync' })
+watch(() => [route.query.slide, route.query.section, route.query.line, viewerStore.jumps], readAddress, { immediate: true })
+// A line can only be turned into a slide once the deck exists.
+watch(deck, () => { if (route.query.line) readAddress() }, { once: true })
+
+// Slides live in a shadow root, so the deck's styles and the app's stay apart.
+const SLIDE_STYLES = `
+:host { all: initial; }
+.marpit, .marpit > svg { display: block; width: 100%; height: 100%; }
+.image-problem { font-size: 0.7em; opacity: 0.6; border: 1px dashed; border-radius: 4px; padding: 0.2em 0.5em; }
+.broken-link { color: #ef4444 !important; }
+.no-page { cursor: pointer; text-decoration: underline dotted; }
+`
+const styles = document.createElement('style')
+const holder = document.createElement('div')
+holder.className = 'marpit'
+const fonts = document.createElement('style')
+
+watch([deck, current, slideEl], () => {
+  if (!slideEl.value || !deck.value) return
+  if (!slideEl.value.shadowRoot) {
+    slideEl.value.attachShadow({ mode: 'open' }).append(styles, holder)
+  }
+  const css = SLIDE_STYLES + deck.value.css
+  if (styles.textContent !== css) styles.textContent = css
+  if (fonts.textContent !== deck.value.fontCss) fonts.textContent = deck.value.fontCss
+  const slide = deck.value.slides[current.value]
+  if (!slide) return holder.replaceChildren()
+  if (slide.parentNode !== holder) holder.replaceChildren(slide)
+  fitText(slide)
+  document.fonts.ready.then(() => { if (slide.isConnected) fitText(slide) })
+}, { flush: 'post' })
+
+function onSlideClick(e: MouseEvent) {
+  const link = (e.composedPath()[0] as Element).closest('a')
+  const action = link && actionFor(link)
+  if (!action) return
+  e.preventDefault()
+  action()
 }
 
 async function toggleFullscreen() {
-  if (!deckEl.value) return
-  if (!document.fullscreenElement) {
-    await deckEl.value.requestFullscreen()
-  } else {
-    await document.exitFullscreen()
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await deckEl.value?.requestFullscreen()
+  } catch {
+    ui.notice = 'Fullscreen is not available here.'
   }
 }
 
-function onFullscreenChange() {
-  isFullscreen.value = !!document.fullscreenElement
-}
+const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenElement }
 
 function onKeydown(e: KeyboardEvent) {
-  const tag = (e.target as HTMLElement)?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA') return
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+  if (ui.showOpenUrlDialog || ui.showShortcutOverlay || ui.ignoreSettingsFor) return
+  // Keys belong to whatever has focus, such as the tree, unless that is the deck.
+  const target = e.target as HTMLElement
+  if (target !== document.body && !deckEl.value?.contains(target)) return
+  if (e.key === ' ' && target.tagName === 'BUTTON') return
 
-  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-    e.preventDefault()
-    next()
-  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-    e.preventDefault()
-    prev()
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    goto(0)
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    goto(total.value - 1)
-  } else if (e.key === 'f' || e.key === 'F') {
-    e.preventDefault()
-    toggleFullscreen()
+  const actions: Record<string, () => void> = {
+    ArrowRight: () => goTo(current.value + 1),
+    PageDown: () => goTo(current.value + 1),
+    ' ': () => goTo(current.value + (e.shiftKey ? -1 : 1)),
+    ArrowLeft: () => goTo(current.value - 1),
+    PageUp: () => goTo(current.value - 1),
+    Home: () => goTo(0),
+    End: () => goTo(total.value - 1),
+    f: toggleFullscreen,
+    F: toggleFullscreen,
   }
+  const action = actions[e.key]
+  if (!action) return
+  e.preventDefault()
+  action()
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.head.append(fonts)
+  // The file was probably opened from the tree. Move focus here, so the keys work.
+  const focused = document.activeElement
+  if (!(focused instanceof HTMLInputElement)) deckEl.value?.focus({ preventScroll: true })
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  clearTimeout(timer)
+  fonts.remove()
 })
 </script>
 
 <template>
-  <div ref="deckEl" class="marp-deck" :class="{ 'is-fullscreen': isFullscreen }">
-    <component :is="'style'">{{ css }}</component>
-
+  <div
+    ref="deckEl"
+    class="marp-deck"
+    :class="{ 'is-fullscreen': isFullscreen }"
+    tabindex="-1"
+    role="region"
+    aria-roledescription="slide deck"
+    aria-label="Slides"
+  >
     <div class="marp-stage">
+      <p v-if="deck?.problem" class="text-sm text-gray-600">
+        These slides could not be shown: {{ deck.problem }}
+      </p>
       <div
-        v-if="slides.length > 0"
-        class="marpit marp-slide-wrapper"
-        v-html="slides[current]"
+        v-else
+        ref="slideEl"
+        class="marp-slide-wrapper"
+        :style="{ '--ratio': ratio }"
+        @click="onSlideClick"
       />
-      <div v-else class="text-gray-400 text-sm">No slides to display</div>
     </div>
 
-    <div class="marp-controls">
-      <button
-        class="marp-btn"
-        :disabled="current === 0"
-        @click="prev"
-        aria-label="Previous slide"
-      >
+    <div v-if="total > 0" class="marp-controls">
+      <button class="marp-btn" :disabled="current === 0" aria-label="Previous slide" @click="goTo(current - 1)">
         ‹
       </button>
-      <span class="marp-counter">{{ current + 1 }} / {{ total }}</span>
-      <button
-        class="marp-btn"
-        :disabled="current >= total - 1"
-        @click="next"
-        aria-label="Next slide"
-      >
+      <span class="marp-counter" aria-live="polite">{{ current + 1 }} / {{ total }}</span>
+      <button class="marp-btn" :disabled="current >= total - 1" aria-label="Next slide" @click="goTo(current + 1)">
         ›
       </button>
-      <button class="marp-btn" @click="toggleFullscreen" aria-label="Toggle fullscreen">
+      <button class="marp-btn" aria-label="Toggle fullscreen" @click="toggleFullscreen">
         {{ isFullscreen ? '⤓' : '⤢' }}
       </button>
     </div>
@@ -135,13 +191,13 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   gap: 1rem;
+  outline: none;
 }
 .marp-deck.is-fullscreen {
   background: #000;
-  padding: 0;
-  justify-content: center;
 }
 
+/* The slide takes the largest size that fits, whatever its shape. */
 .marp-stage {
   flex: 1;
   display: flex;
@@ -149,12 +205,11 @@ onUnmounted(() => {
   justify-content: center;
   width: 100%;
   min-height: 0;
+  container-type: size;
 }
-
 .marp-slide-wrapper {
-  width: 100%;
-  max-width: min(100%, calc((100vh - 8rem) * 16 / 9));
-  aspect-ratio: 16 / 9;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
   border-radius: 6px;
   overflow: hidden;
@@ -162,22 +217,9 @@ onUnmounted(() => {
   contain: layout paint;
   background: white;
 }
-
 .is-fullscreen .marp-slide-wrapper {
   box-shadow: none;
   border-radius: 0;
-  max-width: min(100vw, calc(100vh * 16 / 9));
-  max-height: min(100vh, calc(100vw * 9 / 16));
-}
-
-.marp-slide-wrapper > svg {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-.marp-slide-wrapper > section {
-  width: 100% !important;
-  height: 100% !important;
 }
 
 .marp-controls {
@@ -190,13 +232,17 @@ onUnmounted(() => {
   border-radius: 9999px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
 }
-
 .is-fullscreen .marp-controls {
   position: fixed;
   bottom: 1.5rem;
   left: 50%;
   transform: translateX(-50%);
-  opacity: 0.85;
+  opacity: 0.2;
+  transition: opacity 0.2s;
+}
+.is-fullscreen .marp-controls:hover,
+.is-fullscreen .marp-controls:focus-within {
+  opacity: 0.95;
 }
 
 .marp-btn {

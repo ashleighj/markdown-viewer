@@ -1,4 +1,4 @@
-import type { ImageResult } from './useMarkdown'
+import type { ImageResult } from './useDocumentParts'
 
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)$/i
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024 // 10 MB

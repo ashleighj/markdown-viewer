@@ -11,13 +11,23 @@ const FORBID_TAGS = [
 const MARKDOWN: Config = { FORBID_TAGS, FORBID_ATTR: ['style'] }
 
 // Marp writes backgrounds and image sizes as inline styles.
-const SLIDE: Config = { FORBID_TAGS }
+// Its slides are SVG with the content in a foreignObject, which must stay HTML.
+const SLIDE: Config = {
+  FORBID_TAGS,
+  ADD_TAGS: ['foreignObject'],
+  HTML_INTEGRATION_POINTS: { foreignobject: true },
+  RETURN_DOM_FRAGMENT: true,
+}
 
 // Separate instances, because hooks apply to a whole instance.
 const markdownPurifier = DOMPurify(window)
 const slidePurifier = DOMPurify(window)
 
 for (const purifier of [markdownPurifier, slidePurifier]) {
+  // DOMPurify drops a whole element that has an "is" attribute, and Marp puts one on
+  // every code block. It has no effect here, so drop only the attribute.
+  purifier.addHook('beforeSanitizeAttributes', (node) => node.removeAttribute?.('is'))
+
   // Task lists need checkboxes. Nothing needs other kinds of input.
   purifier.addHook('afterSanitizeAttributes', (node) => {
     if (node.nodeName !== 'INPUT') return
@@ -39,6 +49,6 @@ export function sanitizeMarkdown(html: string): DocumentFragment {
   return markdownPurifier.sanitize(html, { ...MARKDOWN, RETURN_DOM_FRAGMENT: true })!
 }
 
-export function sanitizeSlide(html: string): string {
-  return slidePurifier.sanitize(html, SLIDE)
+export function sanitizeSlide(html: string): DocumentFragment {
+  return slidePurifier.sanitize(html, SLIDE) as unknown as DocumentFragment
 }

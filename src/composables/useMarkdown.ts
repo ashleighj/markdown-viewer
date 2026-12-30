@@ -1,7 +1,13 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue'
 import MarkdownIt from 'markdown-it'
 import GithubSlugger from 'github-slugger'
-import { isExternal } from './paths'
+import {
+  imagesReady,
+  message,
+  release,
+  useDocumentParts,
+  type DocumentOptions,
+} from './useDocumentParts'
 import { sanitizeMarkdown } from './sanitize'
 
 const md = new MarkdownIt({ html: true, linkify: true, typographer: false })
@@ -65,20 +71,6 @@ export function findLine(root: HTMLElement, line: number): Element | null {
   return codeLine || best
 }
 
-/** What a link in the document should do. */
-export type LinkTarget =
-  | { href: string; broken?: boolean } // a page in this app
-  | { href: string; newTab: true }
-  | { action: () => void; title: string } // nothing to open, so do or explain something
-  | null // leave it alone
-
-export type ImageResult = { url: string } | { problem: string }
-
-export interface MarkdownOptions {
-  resolveLink: (href: string) => LinkTarget
-  resolveImage: (src: string) => Promise<ImageResult>
-}
-
 // Prefix for ids that come from the document, so they cannot clash with the app's own.
 const ID_PREFIX = 'doc-'
 
@@ -134,23 +126,6 @@ function trustedElement(html: string): Element {
 }
 
 /**
- * Waits until local images have loaded, so their height is known. Works on images that
- * are not on the page yet. Gives up after a second, because lazy ones may never load.
- */
-async function imagesReady(root: ParentNode): Promise<void> {
-  const images = [...root.querySelectorAll<HTMLImageElement>('img[src^="blob:"]')]
-  const timeout = new Promise((done) => setTimeout(done, 1_000))
-  await Promise.race([Promise.allSettled(images.map((img) => img.decode())), timeout])
-}
-
-function message(className: string, text: string): HTMLElement {
-  const el = document.createElement('span')
-  el.className = className
-  el.textContent = text
-  return el
-}
-
-/**
  * Renders markdown into `target`. Text appears at once; code colours, images and
  * diagrams are filled in as they become ready. If the source changes later, the new
  * version is finished first and then swapped in, keeping the scroll position.
@@ -159,84 +134,13 @@ function message(className: string, text: string): HTMLElement {
 export function useMarkdown(
   source: Ref<string>,
   target: Ref<HTMLElement | null>,
-  options: MarkdownOptions
+  options: DocumentOptions
 ) {
   const version = ref(0)
   const settled = ref(false) // images and diagrams have their final size
-  const actions = new WeakMap<Element, () => void>()
+  const { setLinks, loadImages, actionFor } = useDocumentParts(options)
   let latest = 0
   let shownUrls: string[] = [] // blob: addresses in use by the page
-
-  function release(urls: string[]) {
-    for (const url of urls.splice(0)) URL.revokeObjectURL(url)
-  }
-
-  function setLinks(root: DocumentFragment) {
-    for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      const link = options.resolveLink(a.getAttribute('href')!)
-      if (!link) continue
-      if ('action' in link) {
-        a.removeAttribute('href')
-        a.setAttribute('role', 'button')
-        a.tabIndex = 0
-        a.title = link.title
-        a.classList.add('no-page')
-        actions.set(a, link.action)
-        continue
-      }
-      a.setAttribute('href', link.href)
-      if ('newTab' in link) {
-        a.target = '_blank'
-        a.rel = 'noopener noreferrer'
-      } else if (link.broken) {
-        a.classList.add('broken-link')
-        a.title = 'File not found'
-      }
-    }
-  }
-
-  async function loadImages(root: DocumentFragment, urls: string[], isStale: () => boolean) {
-    // Take the addresses away before the images join the page, so the browser never
-    // asks this app's own server for them.
-    const waiting: (() => Promise<void>)[] = []
-
-    const load = async (src: string): Promise<ImageResult> => {
-      const image = await options.resolveImage(src)
-      if ('url' in image && image.url.startsWith('blob:')) {
-        if (isStale()) URL.revokeObjectURL(image.url)
-        else urls.push(image.url)
-      }
-      return image
-    }
-
-    for (const el of root.querySelectorAll('img[srcset], source[srcset]')) {
-      const candidates = el.getAttribute('srcset')!.split(/,\s+/).map((c) => c.trim().split(/\s+/))
-      if (candidates.every(([src]) => isExternal(src))) continue
-      el.removeAttribute('srcset')
-      waiting.push(async () => {
-        const loaded: string[] = []
-        for (const [src, size = ''] of candidates) {
-          const image = isExternal(src) ? { url: src } : await load(src)
-          if ('url' in image) loaded.push(`${image.url} ${size}`.trim())
-        }
-        if (loaded.length > 0 && !isStale()) el.setAttribute('srcset', loaded.join(', '))
-      })
-    }
-
-    for (const img of root.querySelectorAll('img[src]')) {
-      const src = img.getAttribute('src')!
-      if (isExternal(src)) continue
-      img.removeAttribute('src')
-      waiting.push(async () => {
-        const image = await load(src)
-        if (isStale()) return
-        if ('url' in image) img.setAttribute('src', image.url)
-        else img.replaceWith(message('image-problem', image.problem))
-      })
-    }
-
-    return Promise.all(waiting.map((start) => start()))
-  }
 
   async function finishCode(blocks: HTMLElement[], isStale: () => boolean) {
     for (const code of blocks) {
@@ -315,5 +219,5 @@ export function useMarkdown(
     release(shownUrls)
   })
 
-  return { version, settled, actionFor: (el: Element) => actions.get(el) }
+  return { version, settled, actionFor }
 }
