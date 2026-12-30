@@ -3,6 +3,7 @@ import { computed, watch, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFileTreeStore } from '../stores/fileTreeStore'
 import { useViewerStore } from '../stores/viewerStore'
+import { useWorkspaceStore } from '../stores/workspaceStore'
 import BreadcrumbBar from '../components/BreadcrumbBar.vue'
 import MarkdownRenderer from '../components/MarkdownRenderer.vue'
 import TocPanel from '../components/TocPanel.vue'
@@ -11,6 +12,7 @@ import { isMarpDocument } from '../composables/marpDetect'
 const route = useRoute()
 const fileTreeStore = useFileTreeStore()
 const viewerStore = useViewerStore()
+const workspaceStore = useWorkspaceStore()
 const markdownRenderer = ref<InstanceType<typeof MarkdownRenderer> | null>(null)
 
 const workspaceId = computed(() => route.params.workspaceId as string)
@@ -20,20 +22,54 @@ const filePath = computed(() => {
   return decodeURIComponent(raw || '')
 })
 
+const tree = computed(() => fileTreeStore.getTree(workspaceId.value))
 const contentRef = computed(() => markdownRenderer.value?.contentEl ?? null)
 const isMarp = computed(() => isMarpDocument(viewerStore.content))
 
+let lastOpened: { wsId: string; fp: string } | null = null
+
 watch(
-  [workspaceId, filePath],
+  [
+    workspaceId,
+    filePath,
+    () => workspaceStore.loading,
+    () => tree.value.lastScanned,
+    () => tree.value.scanning,
+  ],
   async ([wsId, fp]) => {
     if (!wsId || !fp) return
     viewerStore.activeWorkspaceId = wsId
 
-    const tree = fileTreeStore.getTree(wsId)
-    const node = fileTreeStore.findNode(tree.nodes, fp)
+    // Already loaded — don't re-open on background tree re-scans
+    if (lastOpened?.wsId === wsId && lastOpened.fp === fp) return
+
+    // Wait while workspaces load from IndexedDB on initial page load
+    if (workspaceStore.loading) {
+      viewerStore.loading = true
+      viewerStore.error = null
+      return
+    }
+
+    const ws = workspaceStore.workspaces.find(w => w.id === wsId)
+    if (!ws) {
+      viewerStore.loading = false
+      viewerStore.error = 'Workspace not found.'
+      return
+    }
+
+    // Wait while the file tree is being scanned for the first time
+    if (tree.value.scanning || tree.value.lastScanned === null) {
+      viewerStore.loading = true
+      viewerStore.error = null
+      return
+    }
+
+    const node = fileTreeStore.findNode(tree.value.nodes, fp)
     if (node?.handle) {
       await viewerStore.openFile(node.handle, fp)
+      lastOpened = { wsId, fp }
     } else {
+      viewerStore.loading = false
       viewerStore.error = 'File not found. It may have been moved or deleted.'
     }
   },

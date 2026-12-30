@@ -26,6 +26,13 @@ const { html } = useMarkdown(
   computed(() => viewerStore.content),
   {
     async resolveImageUrl(src: string) {
+      if (viewerStore.sourceUrl) {
+        try {
+          return new URL(src, viewerStore.sourceUrl).toString()
+        } catch {
+          return null
+        }
+      }
       if (!workspace.value || !viewerStore.activeFilePath) return null
       return resolveImage(
         workspace.value.directoryHandle,
@@ -41,16 +48,38 @@ watch(html, (v) => {
   viewerStore.renderedHtml = v
 })
 
-// Handle clicks on relative .md links
 function onClick(e: MouseEvent) {
   const target = (e.target as HTMLElement).closest('a')
   if (!target) return
   const href = target.getAttribute('href')
-  if (!href || href.startsWith('http://') || href.startsWith('https://')) return
+  if (!href) return
+
+  // In-doc anchors: let the browser handle them
+  if (href.startsWith('#')) return
+
+  // Absolute URLs: let the browser handle them
+  if (href.startsWith('http://') || href.startsWith('https://')) return
 
   e.preventDefault()
+
+  // URL mode: resolve relative links against the source URL
+  if (viewerStore.sourceUrl) {
+    let resolved: URL
+    try {
+      resolved = new URL(href, viewerStore.sourceUrl)
+    } catch {
+      return
+    }
+    if (resolved.pathname.endsWith('.md') || resolved.pathname.endsWith('.markdown')) {
+      router.push({ name: 'url', query: { u: resolved.toString() } })
+    } else {
+      window.open(resolved.toString(), '_blank', 'noopener,noreferrer')
+    }
+    return
+  }
+
+  // Workspace mode: resolve relative .md links within the workspace
   if (href.endsWith('.md') && viewerStore.activeWorkspaceId) {
-    // Resolve relative path
     const currentDir = viewerStore.activeFilePath?.split('/').slice(0, -1).join('/') || ''
     const parts = [...currentDir.split('/').filter(Boolean), ...href.split('/').filter(Boolean)]
     const normalized: string[] = []

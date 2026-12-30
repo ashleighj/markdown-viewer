@@ -7,6 +7,7 @@ const shortcuts = [
   { keys: '⌘ B', desc: 'Toggle sidebar' },
   { keys: '⌘ \\', desc: 'Toggle table of contents' },
   { keys: '⌘ F', desc: 'Focus search' },
+  { keys: '⌘ L', desc: 'Open URL' },
   { keys: '⌘ ⇧ E', desc: 'Focus file tree' },
   { keys: '↑ / ↓', desc: 'Navigate tree or search' },
   { keys: 'Enter', desc: 'Open selected file' },

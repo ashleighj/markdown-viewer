@@ -18,6 +18,13 @@ const { slides, css } = useMarp(
   computed(() => viewerStore.content),
   {
     async resolveImageUrl(src: string) {
+      if (viewerStore.sourceUrl) {
+        try {
+          return new URL(src, viewerStore.sourceUrl).toString()
+        } catch {
+          return null
+        }
+      }
       if (!workspace.value || !viewerStore.activeFilePath) return null
       return resolveImage(
         workspace.value.directoryHandle,

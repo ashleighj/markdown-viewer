@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { useUrlFetch } from '../composables/useUrlFetch'
 
 export const useViewerStore = defineStore('viewer', () => {
   const activeWorkspaceId = ref<string | null>(null)
   const activeFilePath = ref<string | null>(null)
+  const sourceUrl = ref<string | null>(null)
   const content = ref<string>('')
   const renderedHtml = ref<string>('')
   const loading = ref(false)
@@ -17,6 +19,7 @@ export const useViewerStore = defineStore('viewer', () => {
     loading.value = true
     error.value = null
     showLargeFileWarning.value = false
+    sourceUrl.value = null
     try {
       const file = await handle.getFile()
       fileSize.value = file.size
@@ -50,10 +53,32 @@ export const useViewerStore = defineStore('viewer', () => {
     activeFilePath.value = filePath
   }
 
+  async function openUrl(url: string) {
+    loading.value = true
+    error.value = null
+    showLargeFileWarning.value = false
+    activeWorkspaceId.value = null
+    try {
+      const { fetchMarkdown } = useUrlFetch()
+      const { text, resolvedUrl, displayUrl } = await fetchMarkdown(url)
+      content.value = text
+      sourceUrl.value = resolvedUrl
+      activeFilePath.value = displayUrl
+      fileSize.value = text.length
+    } catch (e: any) {
+      error.value = e.message || 'Failed to fetch URL'
+      content.value = ''
+      sourceUrl.value = null
+    } finally {
+      loading.value = false
+    }
+  }
+
   function clearContent() {
     content.value = ''
     renderedHtml.value = ''
     activeFilePath.value = null
+    sourceUrl.value = null
     error.value = null
     showLargeFileWarning.value = false
   }
@@ -71,6 +96,7 @@ export const useViewerStore = defineStore('viewer', () => {
   return {
     activeWorkspaceId,
     activeFilePath,
+    sourceUrl,
     content,
     renderedHtml,
     loading,
@@ -79,6 +105,7 @@ export const useViewerStore = defineStore('viewer', () => {
     showLargeFileWarning,
     openFile,
     forceOpenLargeFile,
+    openUrl,
     clearContent,
   }
 })

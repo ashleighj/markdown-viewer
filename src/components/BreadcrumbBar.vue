@@ -11,10 +11,31 @@ const workspace = computed(() => {
   return id ? workspaceStore.workspaces.find(w => w.id === id) : null
 })
 
-const segments = computed(() => {
+interface Segment {
+  label: string
+  href?: string
+}
+
+const segments = computed<Segment[]>(() => {
+  // URL mode
+  if (viewerStore.sourceUrl) {
+    if (!viewerStore.activeFilePath) return []
+    try {
+      const u = new URL(viewerStore.sourceUrl)
+      const fileName = u.pathname.split('/').filter(Boolean).pop() || u.hostname
+      return [
+        { label: u.hostname, href: `${u.protocol}//${u.hostname}` },
+        { label: fileName },
+      ]
+    } catch {
+      return [{ label: viewerStore.activeFilePath }]
+    }
+  }
+
+  // Workspace mode
   if (!workspace.value || !viewerStore.activeFilePath) return []
   const parts = viewerStore.activeFilePath.split('/')
-  return [workspace.value.name, ...parts]
+  return [{ label: workspace.value.name }, ...parts.map((p) => ({ label: p }))]
 })
 </script>
 
@@ -23,7 +44,14 @@ const segments = computed(() => {
     <ol class="flex items-center gap-1 flex-wrap">
       <li v-for="(seg, i) in segments" :key="i" class="flex items-center gap-1">
         <span v-if="i > 0" class="text-gray-300">/</span>
-        <span :class="i === segments.length - 1 ? 'text-gray-800 font-medium' : ''">{{ seg }}</span>
+        <a
+          v-if="seg.href"
+          :href="seg.href"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hover:text-blue-600"
+        >{{ seg.label }}</a>
+        <span v-else :class="i === segments.length - 1 ? 'text-gray-800 font-medium break-all' : ''">{{ seg.label }}</span>
       </li>
     </ol>
   </nav>

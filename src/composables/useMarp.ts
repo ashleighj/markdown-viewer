@@ -6,7 +6,7 @@ let marp: Marp | null = null
 function getMarp(): Marp {
   if (!marp) {
     marp = new Marp({
-      html: false,
+      html: true,
       math: false,
       script: false,
       inlineSVG: false,

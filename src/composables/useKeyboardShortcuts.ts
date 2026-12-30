@@ -32,6 +32,13 @@ export function useKeyboardShortcuts() {
       return
     }
 
+    // Cmd+L: open URL dialog
+    if (meta && e.key === 'l') {
+      e.preventDefault()
+      ui.showOpenUrlDialog = true
+      return
+    }
+
     // Cmd+Shift+E: focus file tree
     if (meta && e.shiftKey && e.key === 'E') {
       e.preventDefault()
@@ -52,6 +59,10 @@ export function useKeyboardShortcuts() {
     if (e.key === 'Escape') {
       if (ui.showShortcutOverlay) {
         ui.showShortcutOverlay = false
+        return
+      }
+      if (ui.showOpenUrlDialog) {
+        ui.showOpenUrlDialog = false
         return
       }
     }

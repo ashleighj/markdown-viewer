@@ -64,6 +64,13 @@ async function addWorkspace() {
         <span class="text-lg leading-none">+</span>
         Add Folder
       </button>
+      <button
+        @click="ui.showOpenUrlDialog = true"
+        class="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500"
+      >
+        Open URL
+        <kbd class="px-1 py-0.5 text-[10px] font-mono text-gray-400 bg-gray-100 border border-gray-200 rounded">⌘L</kbd>
+      </button>
       <label class="flex items-center gap-2 text-xs text-gray-500 cursor-pointer">
         <input
           type="checkbox"

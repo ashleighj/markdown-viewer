@@ -5,6 +5,7 @@ import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts'
 import { useFileSystem } from './composables/useFileSystem'
 import AppSidebar from './components/AppSidebar.vue'
 import ShortcutOverlay from './components/ShortcutOverlay.vue'
+import OpenUrlDialog from './components/OpenUrlDialog.vue'
 
 const workspaceStore = useWorkspaceStore()
 const { isSupported } = useFileSystem()
@@ -36,5 +37,8 @@ onMounted(async () => {
 
     <!-- Shortcut overlay -->
     <ShortcutOverlay />
+
+    <!-- Open URL dialog -->
+    <OpenUrlDialog />
   </div>
 </template>
